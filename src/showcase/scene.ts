@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makeSurfTransition, prepareCoast } from './coast';
 import { budParts, budsExplodeEnd, budsExplodeStart, coastEnd, neckStudioCut, neckStudioFadeEnd } from './chapters';
+import { prepareNeckbandDynamics } from './neckband-dynamics';
 import { makeNeckbandHandoff, poseNeckbandFlight, windowStudioX, shadeWindowStudio } from './neckband-flight';
 import { acousticShellMaterial, findSurface, prepareEarbudDrawing } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -167,6 +168,7 @@ export async function createScene(
     height = 1;
   let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
   let shellAnchor: T.Mesh | undefined;
+  let deformNeckband: ReturnType<typeof prepareNeckbandDynamics> | undefined;
   const studioMaterials = new Set<T.MeshStandardMaterial>();
   let lastShadowProgress: number | undefined;
   const bg = new T.Color(),
@@ -322,6 +324,7 @@ export async function createScene(
         }
       }
     });
+    if (id === 'neckband') deformNeckband = prepareNeckbandDynamics(group);
     if (id === 'neckband-studio') group.position.x = windowStudioX;
     if (id === 'coast') prepareCoast(group, surfClock, surfAdvance);
     if (id === 'buds') {
@@ -616,6 +619,7 @@ export async function createScene(
       } else {
         poseNeckbandFlight(neck, p, eye, compact);
       }
+      deformNeckband?.(p, end === 0);
     }
     key.target.position.copy(target);
     key.position.copy(target).add(v.set(mix(-3.2, 2.5, productLight), 5.8, 4.6));

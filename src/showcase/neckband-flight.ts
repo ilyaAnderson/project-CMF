@@ -28,14 +28,17 @@ export function poseNeckbandFlight(neck: T.Object3D, p: number, eye: T.Vector3, 
     return;
   }
 
-  // The tracking layout leads with the collar loop, then the earphones and the controls.
-  // Its entire assembly translates in a fixed room; the camera holds its axis for the pass.
-  const travel = T.MathUtils.clamp((p - neckStudioCut) / (.625 - neckStudioCut), 0, 1);
-  const x = windowStudioX + 8.15 - travel * 15.9;
+  // Ease into the long pass, then let its shallow bank dip and settle.
+  const phase = T.MathUtils.clamp((p - neckStudioCut) / (.625 - neckStudioCut), 0, 1);
+  const travel = phase - .116 * Math.sin(2 * Math.PI * phase);
   const drift = Math.sin(travel * 2 * Math.PI);
-  neck.position.set(x, (compact ? 2.50 : 2.42) + drift * .095, .85 + .15 * drift);
-  neck.rotation.set(-.11, travel * .17 - .12, -.037 + .024 * drift);
-  neck.scale.setScalar(compact ? .87 : 1);
+  const bank = Math.sin(Math.PI * phase) * Math.sin(2.9 * Math.PI * phase);
+  neck.position.set(
+    windowStudioX + 8.15 - travel * 15.9,
+    (compact ? 2.50 : 2.42) + drift * .20 + bank * .072,
+    .85 + .26 * Math.sin(Math.PI * travel) + bank * .12,
+  );
+  neck.rotation.set(-.11 + .045 * bank, travel * .17 - .12, -.037 + .079 * bank);
 }
 
 export function shadeWindowStudio(material: T.MeshStandardMaterial, receivesSunlight: boolean) {
