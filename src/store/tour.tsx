@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex, studioFadeEnd } from '../showcase/chapters';
+import { beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, neckStudioCut, neckStudioFadeEnd, steppedIndex } from '../showcase/chapters';
 export const media = (name: string) => `material/cmf/${name}.webp`;
 
 type Engine = typeof import('../showcase/scene');
@@ -233,14 +233,18 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       try {
         const caption = beats[beat];
         const exploded = progress >= budsExplodeStart && progress < budsExplodeEnd;
-        const budsStudio = progress >= .117 && progress < .438;
-        const fading = progress >= budsExplodeEnd && progress < studioFadeEnd;
-        const fadeTime = clamp((progress - budsExplodeEnd) / (studioFadeEnd - budsExplodeEnd));
-        const graphite = fadeTime * fadeTime * (3 - 2 * fadeTime);
+        const budsStudio = progress >= .117 && progress < neckStudioCut;
+        const windowStudio = progress >= neckStudioCut && progress < neckStudioFadeEnd;
+        const windowControls = windowStudio && progress < .63;
         pin.toggleAttribute('data-buds-exploded', exploded);
         pin.toggleAttribute('data-buds-studio', budsStudio);
-        pin.toggleAttribute('data-studio-fading', fading);
-        pin.toggleAttribute('data-light', budsStudio || progress >= .987);
+        pin.toggleAttribute('data-window-studio', windowStudio);
+        pin.toggleAttribute('data-light', budsStudio || windowControls || progress >= .987);
+        if (progress >= .613 && progress <= neckStudioFadeEnd) {
+          pin.style.setProperty('--window-fade', String(clamp((progress - .613) / (neckStudioFadeEnd - .613))));
+        } else {
+          pin.style.removeProperty('--window-fade');
+        }
 
         const { marker, drawing, drawingOpacity } = view.render(
           progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined, surfTime,
@@ -260,8 +264,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         pin.style.setProperty('--tour-progress', String(progress));
         const spray = Math.min(clamp((progress - .087) / .019), clamp((.131 - progress) / .018));
         pin.style.setProperty('--surf-cover', String(spray));
-        if (fading) pin.style.setProperty('--studio-graphite', String(graphite));
-        pin.toggleAttribute('data-neckband', progress >= budsExplodeEnd && progress <= .61);
+        pin.toggleAttribute('data-neckband', progress >= neckStudioCut && progress <= .61);
         pin.querySelector('[data-percent]')!.textContent = `${String(Math.round(progress * 100)).padStart(2, '0')}%`;
       } catch {
         fallback();
