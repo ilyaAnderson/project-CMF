@@ -156,7 +156,11 @@ function renderCart() {
     const empty = document.createElement("p");
     empty.className = "cart-empty";
     empty.textContent = "Корзина пока пуста. Выберите товар и цвет.";
-    cartItems.append(empty);
+    const collection = document.createElement("a");
+    collection.href = "#product-collections";
+    collection.textContent = "К коллекции";
+    collection.addEventListener("click", () => cartDialog.close());
+    cartItems.append(empty, collection);
   }
 
   let total = 0;
@@ -223,6 +227,9 @@ document.querySelectorAll(".product-card").forEach((card) => {
     card.querySelectorAll(".color").forEach((option) => option.setAttribute("aria-pressed", String(option === button)));
     card.querySelectorAll(".device > div").forEach((image) => image.classList.remove("white", "black", "gray", "orange"));
     card.querySelector(`.device > div[id*='${color}']`)?.classList.add(color);
+    card.querySelectorAll("[data-variant]").forEach((image) => {
+      image.hidden = image.dataset.variant !== color;
+    });
     card.dataset.selectedColor = color;
   }));
   card.querySelector("[data-add-to-cart]")?.addEventListener("click", () => addToCart(card));
@@ -231,6 +238,23 @@ document.querySelectorAll(".product-card").forEach((card) => {
     document.querySelector("#product-dialog-title").textContent = card.dataset.productName;
     document.querySelector("#product-dialog-description").textContent = card.querySelector(".lor").textContent;
     document.querySelector("#product-dialog-price").textContent = card.querySelector(".price").textContent;
+    const choices = document.querySelector("#dialog-colors");
+    const colorLabel = document.querySelector("#dialog-color-name");
+    const options = [...card.querySelectorAll(".color")];
+    choices.replaceChildren();
+    function reflectSelection() {
+      colorLabel.textContent = colorName(selectedColor(card));
+      [...choices.children].forEach((choice, index) => {
+        choice.setAttribute("aria-pressed", options[index].getAttribute("aria-pressed"));
+      });
+    }
+    options.forEach((option) => {
+      const choice = option.cloneNode(false);
+      choice.removeAttribute("id");
+      choice.addEventListener("click", () => { option.click(); reflectSelection(); });
+      choices.append(choice);
+    });
+    reflectSelection();
     productDialog.showModal();
   });
 });
