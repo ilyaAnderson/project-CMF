@@ -200,7 +200,9 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         pin.style.setProperty('--wave-slide', `${(progress - .11) * 90}%`);
         pin.style.setProperty('--foam-alpha', String(Math.min(clamp((progress - .098) / .012),clamp((.128 - progress) / .016))));
         pin.toggleAttribute('data-neckband', progress >= .41 && progress <= .61);
-        pin.toggleAttribute('data-light', progress >= .987);
+        const budsStudio = progress >= .117 && progress < .402;
+        pin.toggleAttribute('data-buds-studio', budsStudio);
+        pin.toggleAttribute('data-light', budsStudio || progress >= .987);
         pin.querySelector('[data-percent]')!.textContent = `${String(Math.round(progress * 100)).padStart(2, '0')}%`;
       } catch {
         fallback();

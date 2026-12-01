@@ -12,15 +12,15 @@ type Shot = [number, Point, Point];
 const shots: Shot[] = [
   [0, [2.4, 1.9, 8.5], [-0.65, 0.85, 0]],
   [0.05, [0.76, 1.56, 4.1], [0, 1.02, 0]],
-  [0.13, [0.83, 1.52, 4.85], [0, 1.04, 0]],
-  [0.161, [-0.78, 1.88, 1.76], [-0.56, 1.59, 0.48]],
+  [0.13, [-1.34, 1.1, 5.48], [0, 1.05, 0]],
+  [0.161, [-1.13, 1.81, 2.12], [-0.59, 1.61, 0.46]],
   [0.182, [0.33, 1.68, 4.4], [0, 1.16, 0.06]],
-  [0.205, [0.45, 1.52, 4.85], [0, 1.3, 0]],
-  [0.23, [0.64, 1.95, 5.08], [0, 1.54, 0.18]],
-  [0.266, [1.15, 3.05, 4.45], [0, 2.52, 0.62]],
-  [0.294, [-0.35, 3.17, 3.06], [-0.36, 2.77, 0.97]],
-  [0.345, [-1.55, 3.28, 3.56], [-0.81, 2.78, 0.94]],
-  [0.389, [-1.62, 3.27, 3.74], [-0.97, 2.78, 0.98]],
+  [0.205, [-0.25, 1.48, 5.35], [0, 1.20, 0]],
+  [0.23, [-0.08, 1.94, 5.40], [0, 1.28, 0.14]],
+  [0.266, [.53, 2.87, 5.87], [0, 2.26, 0.56]],
+  [0.294, [-0.58, 3.22, 4.65], [-0.51, 2.74, 0.88]],
+  [0.345, [-1.25, 3.23, 4.80], [-.91, 2.70, .83]],
+  [0.389, [-1.59, 3.27, 4.86], [-1.12, 2.70, .83]],
   [0.412, [3.5, 2.6, 4.1], [3.6, 2.28, 1]],
   [0.47, [6.25, 2.84, 2.64], [6.35, 2.2, 0.9]],
   [0.53, [9.46, 2.62, 2.92], [9.65, 2.28, 0.9]],
@@ -93,6 +93,38 @@ export async function createScene(
   scene.environment = environment.texture;
   scene.environmentIntensity = 0.38;
   room.dispose();
+  // Broad reflection cards shape the aluminium dial and the glossy ear housings.
+  // Bake them once and assign the resulting environment only to the Buds materials.
+  const cards = new T.Scene();
+  cards.background = new T.Color().setRGB(.12, .13, .14);
+  function card(position: Point, size: [number, number], radiance: number, tilt = 0, map: T.Texture | null = null) {
+    const panel = new T.Mesh(
+      new T.PlaneGeometry(...size),
+      new T.MeshBasicMaterial({ color: new T.Color().setScalar(radiance), map, toneMapped: false }),
+    );
+    panel.position.set(...position);
+    panel.lookAt(0, 0, 0);
+    panel.rotateZ(tilt);
+    cards.add(panel);
+  }
+  card([-3.1, 4.2, 3.0], [4.8, 3.3], 3.1);
+  // A black flag across the front diffusion panel gives the silver face a broad diagonal reflection.
+  const diffusionData = new Uint8Array(128 * 128 * 4);
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const brightness = Math.round(8 + 247 * ramp((x - .68 * y) / 127, -.02, .38));
+      diffusionData.set([brightness, brightness, brightness, 255], (y * 128 + x) * 4);
+    }
+  }
+  const diffusion = new T.DataTexture(diffusionData, 128, 128);
+  diffusion.magFilter = T.LinearFilter;
+  diffusion.minFilter = T.LinearFilter;
+  diffusion.needsUpdate = true;
+  card([1.10, .25, 3.8], [5.4, 4.7], 2.2, 0, diffusion);
+  card([3.2, 2.8, -2.4], [1.35, 4.0], 3.2);
+  card([-1.2, -.8, -3.2], [4.3, 2.25], .95);
+  const budsEnvironment = generator.fromScene(cards, .055);
+  freeModel(cards);
   generator.dispose();
   const fill = new T.HemisphereLight(0xe4eeff, 0x302725, 0.55);
   const key = new T.DirectionalLight(0xfff0de, 2.24);
@@ -106,7 +138,9 @@ export async function createScene(
   const warmth = new T.PointLight(0xff8a43, 7, 5);
   warmth.position.set(15.3, 2.47, 9.2);
   scene.add(warmth);
+  const neutralRim = new T.Color(0xfff8ee);
   const faceReveal = { value: 1 };
+  const dialFlag = { value: 0 };
   const models = new Map<Asset, T.Group>();
   const nodes = new Map<string, T.Object3D>();
   const rests = new Map<string, { pos: T.Vector3; rot: T.Euler; scale: T.Vector3 }>();
@@ -121,6 +155,7 @@ export async function createScene(
     ink = new T.Color('#161b1f'),
     paper = new T.Color('#eeece5');
   const skyColor = new T.Color('#8196a1');
+  const whiteStudio = new T.Color('#fcfcfb');
   const floor = new T.Mesh(
     new T.PlaneGeometry(200, 200),
     new T.MeshStandardMaterial({ color: paper, roughness: 0.69 }),
@@ -129,6 +164,27 @@ export async function createScene(
   floor.receiveShadow = true;
   floor.visible = false;
   scene.add(floor);
+  // A finite soft contact shadow grounds the case on the seamless product sweep.
+  const contactCanvas = document.createElement('canvas');
+  contactCanvas.width = 256;
+  contactCanvas.height = 128;
+  const contactContext = contactCanvas.getContext('2d')!;
+  contactContext.scale(128, 64);
+  const contactGradient = contactContext.createRadialGradient(1, 1, 0, 1, 1, 1);
+  contactGradient.addColorStop(0, 'rgba(24,22,22,.55)');
+  contactGradient.addColorStop(.42, 'rgba(24,22,22,.32)');
+  contactGradient.addColorStop(1, 'rgba(24,22,22,0)');
+  contactContext.fillStyle = contactGradient;
+  contactContext.fillRect(0, 0, 2, 2);
+  const contact = new T.Mesh(
+    new T.PlaneGeometry(3.9, 1.40),
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(contactCanvas), transparent: true, depthWrite: false, toneMapped: false,
+    }),
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.set(.03, -.003, .03);
+  scene.add(contact);
   const target = new T.Vector3(),
     eye = new T.Vector3(),
     v = new T.Vector3();
@@ -183,7 +239,33 @@ export async function createScene(
       });
       if (object instanceof T.Mesh) {
         object.castShadow = id !== 'coast' && id !== 'studio' && id !== 'watch-interior';
-        object.receiveShadow = id === 'coast' || id === 'studio';
+        object.receiveShadow = id === 'coast' || id === 'studio' || id === 'buds';
+        if (id === 'buds' && object.material instanceof T.MeshStandardMaterial) {
+          object.material.envMap = budsEnvironment.texture;
+          object.material.envMapIntensity = .88;
+          if (object.material.name === 'Smart Dial • satin aluminium') {
+            // The dark edge of the studio diffusion frame is close to the product.
+            // Intersect the actual reflected ray with its plane, preserving parallax in macro.
+            object.material.onBeforeCompile = (shader) => {
+              shader.uniforms.uDialFlag = dialFlag;
+              shader.fragmentShader = 'uniform float uDialFlag;\n' + shader.fragmentShader.replace(
+                '#include <lights_fragment_end>',
+                `#include <lights_fragment_end>
+                 if (uDialFlag > 0.) {
+                   vec3 surface = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
+                   vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+                   float travel = (2.75 - surface.z) / max(ray.z, .001);
+                   vec2 onFrame = surface.xy + travel * ray.xy - vec2(-.04, 1.55);
+                   float coverage = 1. - smoothstep(1.7, 2.15, max(abs(onFrame.x), abs(onFrame.y)));
+                   float flag = smoothstep(-.40, .72, dot(onFrame, vec2(.82, .58)));
+                   if (ray.z > 0. && travel > 0.) {
+                     reflectedLight.indirectSpecular *= 1. - .82 * uDialFlag * coverage * flag;
+                   }
+                 }`,
+              );
+            };
+          }
+        }
         if (id === 'studio' && object.material instanceof T.MeshStandardMaterial) {
           object.material.color.multiplyScalar(0.45);
           object.material.envMapIntensity = 0.42;
@@ -257,6 +339,7 @@ export async function createScene(
     highlight.material.dispose();
     outlineMat.dispose();
     environment.dispose();
+    budsEnvironment.dispose();
     key.shadow.dispose();
     renderer.dispose();
     renderer.domElement.remove();
@@ -282,8 +365,8 @@ export async function createScene(
     buds.visible = p < 0.414 || final > 0;
     if (!buds.visible) return;
     const lineup = final > 0;
-    const release = lineup ? 0 : ramp(p, 0.216, 0.278);
-    const open = lineup ? 0 : 0.7 * ramp(p, 0.183, 0.2) + 1.045 * ramp(p, 0.2, 0.231);
+    const release = lineup ? 0 : ramp(p, 0.230, 0.278);
+    const open = lineup ? 0 : 0.7 * ramp(p, 0.183, 0.2) + .95 * ramp(p, 0.2, 0.231);
     nodes.get('LidHinge')!.rotation.x = -open;
     const unfold = lineup ? 0 : ramp(p, 0.269, 0.302);
     const depart = lineup ? 0 : ramp(p, 0.392, 0.412);
@@ -298,12 +381,14 @@ export async function createScene(
     ] as const) {
       const rest = rests.get(ear.name)!;
       ear.position.copy(rest.pos);
-      ear.position.x += release * (isLeft ? 0.2 : 0.56);
-      ear.position.y += release * (isLeft ? 2.16 : 1.55) + unfold * 2.7;
-      ear.position.z += release * (isLeft ? 1.0 : 0.38);
+      ear.position.x += release * (isLeft ? 0.09 : 0.53);
+      ear.position.y += release * (isLeft ? 2.15 : 1.63) + unfold * 2.7;
+      // Move out of the moulded pocket and past the lip before rising over the open lid.
+      const clearance = lineup ? 0 : 1.85 * ramp(p, .231, .249) * (1 - ramp(p, .261, .285));
+      ear.position.z += clearance + release * (isLeft ? 1.0 : .58);
       ear.rotation.copy(rest.rot);
       ear.rotation.z = mix(rest.rot.z, isLeft ? 0.12 : -0.24, release);
-      ear.rotation.y = (isLeft ? -0.52 : 0.62) * release;
+      ear.rotation.y = (isLeft ? mix(1.04, -.12, unfold) : -.51) * release;
     }
     for (const [part, distance, a, b] of [
       ['L_Tip', 1.33, 0.291, 0.375],
@@ -324,6 +409,8 @@ export async function createScene(
     if (p >= 0.017) preload(['studio']);
     if (p >= 0.275) preload(['neckband', 'phone']);
     if (p >= 0.63) preload(['watch-interior', 'watch']);
+    const productLight = ramp(p, .104, .122) * (1 - ramp(p, .39, .411));
+    dialFlag.value = productLight;
     const end = ramp(p, 0.977, 0.999),
       compact = width / height < 0.92;
     const coast = models.get('coast')!,
@@ -340,7 +427,7 @@ export async function createScene(
       wave.position.z = rests.get('Wave')!.pos.z + 9 * ramp(p, 0.062, 0.113);
     }
     if (studio) {
-      studio.visible = p >= 0.112 && p < 0.805 && end === 0;
+      studio.visible = p >= 0.112 && p < 0.805 && end === 0 && productLight < .995;
       studio.position.x = p < 0.41 ? 0 : mix(0, 15.4, ramp(p, 0.41, 0.61));
     }
     poseBuds(p, end);
@@ -416,11 +503,14 @@ export async function createScene(
                 ? 'watch-interior'
                 : 'watch';
     host.parentElement?.toggleAttribute('data-awaiting-model', !models.has(needed));
+    // A continuous pale sweep replaces the graphite backdrop for the product photographs.
     floor.visible = end > 0;
     floor.material.color.copy(ink).lerp(paper, end);
-    bg.copy(coast.visible ? skyColor : ink).lerp(paper, end);
+    contact.material.opacity = productLight * (1 - ramp(p, .270, .287));
+    contact.visible = contact.material.opacity > .001;
+    bg.copy(coast.visible ? skyColor : ink).lerp(whiteStudio, productLight).lerp(paper, end);
     fog.color.copy(bg);
-    fog.density = coast.visible ? 0.026 : end ? 0.022 : 0.038;
+    fog.density = coast.visible ? 0.026 : end ? 0.022 : .038 * (1 - productLight);
     let index = shots.findIndex((shot) => p <= shot[0]);
     index = index < 0 ? shots.length - 1 : Math.max(1, index);
     const u =
@@ -447,6 +537,15 @@ export async function createScene(
       target.x -= end * 1.06;
       eye.x -= end * 1.06;
     }
+    // A longer portrait lens keeps the open lid and its tray at photographic proportions.
+    const telephoto = ramp(p, .177, .220) * (1 - ramp(p, .257, .293));
+    const lensFactor = 1 + telephoto * 1.45;
+    eye.sub(target).multiplyScalar(lensFactor).add(target);
+    const fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(radians(18)) / lensFactor));
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     const distance = eye.distanceTo(target);
     eye.x -= px * distance * 0.026;
     eye.y -= py * distance * 0.022;
@@ -456,12 +555,15 @@ export async function createScene(
     camera.lookAt(target);
     camera.updateMatrixWorld();
     key.target.position.copy(target);
-    key.position.copy(target).add(v.set(-3.2, 5.8, 4.6));
+    key.position.copy(target).add(v.set(mix(-3.2, 2.5, productLight), 5.8, 4.6));
+    key.shadow.intensity = 1 - .72 * productLight;
     rim.target.position.copy(target);
     rim.position.copy(target).add(v.set(3.2, 2.5, -4));
     warmth.visible = p >= 0.785 && p < 0.91;
     const darkInterior = ramp(p, 0.782, 0.813) * (1 - ramp(p, 0.897, 0.912));
-    key.intensity = mix(2.24, 0.46, darkInterior);
+    key.intensity = mix(2.24 - .46 * productLight, 0.46, darkInterior);
+    rim.color.set(0xff8d62).lerp(neutralRim, productLight);
+    rim.intensity = 2.65 - productLight * 1.53;
     fill.intensity = mix(0.55, 0.14, darkInterior);
     scene.environmentIntensity = mix(0.38, 0.16, darkInterior);
     warmth.intensity = 2.7;

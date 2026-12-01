@@ -232,3 +232,7 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
   .tour-tools button { padding:0 3px; }
   .tour-stage[data-neckband] .tour-copy-detail { top:38px; bottom:auto; }
 }
+
+.tour-stage[data-buds-studio] .tour-copy,
+.tour-stage[data-buds-studio] .tour-copy > p,
+.tour-stage[data-buds-studio] .tour-callout { color:#252626; }
