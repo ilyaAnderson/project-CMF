@@ -1,3 +1,5 @@
+export const coastEnd = .112;
+
 export const chapters = [
   { start: 0, stop: 0, art: 'coast', title: 'Камни и волна', body: 'Кейс Buds Pro 2 на берегу. Волна переносит его в студию.' },
   { start: .13, stop: .20, art: 'case', title: 'Кейс открывается', body: 'Smart Dial, шарнир и два вкладыша, выходящие из диагональных гнёзд.' },

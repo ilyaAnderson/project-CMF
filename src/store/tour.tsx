@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { beats, chapters, steppedIndex } from '../showcase/chapters';
+import { beats, chapters, coastEnd, steppedIndex } from '../showcase/chapters';
 export const media = (name: string) => `material/cmf/${name}.webp`;
 
 type Engine = typeof import('../showcase/scene');
@@ -141,6 +141,9 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const renderHost = host.current!;
     let view: Scene | undefined;
     let frame = 0;
+    let lastSurfFrame: number | undefined;
+    let surfTime = 0;
+    let lastSurfRender = 0;
     let lastChapter = -1;
     let lastBeat = -1;
     let lastProgress: number | undefined;
@@ -157,15 +160,24 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     }
 
     function queueFrame() {
-      if (!frame && view && near && !lost) frame = requestAnimationFrame(draw);
+      if (!frame && view && near && !lost && !document.hidden) frame = requestAnimationFrame(draw);
     }
 
-    function draw() {
+    function draw(now: number) {
       frame = 0;
       if (!view || modeRef.current !== 'live' || !near) return;
       const top = parseFloat(getComputedStyle(pin).top);
       const distance = Math.max(1, root.offsetHeight - pin.offsetHeight);
       const progress = Math.round(clamp((top - root.getBoundingClientRect().top) / distance) * 10000) / 10000;
+      const stageRect = pin.getBoundingClientRect();
+      const surfActive = progress < coastEnd && stageRect.bottom > 0 && stageRect.top < innerHeight && !pausedRef.current;
+      if (surfActive && lastSurfFrame !== undefined) surfTime += Math.min(.10, (now - lastSurfFrame) / 1000);
+      lastSurfFrame = surfActive ? now : undefined;
+      if (surfActive && progress === lastProgress && now - lastSurfRender < 32) {
+        queueFrame();
+        return;
+      }
+      lastSurfRender = now;
       const chapter = steppedIndex(chapters, progress);
       const beat = steppedIndex(beats, progress);
       if (lastChapter !== chapter) { lastChapter = chapter; setSelected(chapter); }
@@ -182,7 +194,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       pointerY += (y - pointerY) * .16;
       try {
         const caption = beats[beat];
-        const anchor = view.render(progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined);
+        const anchor = view.render(progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined, surfTime);
         const rect = renderHost.getBoundingClientRect();
         if (anchor && rect.width > 620) {
           const [x, y] = anchor;
@@ -195,10 +207,8 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
           callout.current?.setAttribute('data-visible', 'false');
         }
         pin.style.setProperty('--tour-progress', String(progress));
-        const wave = Math.min(clamp((progress - .087) / .021), clamp((.131 - progress) / .019));
-        pin.style.setProperty('--wave-alpha', String(wave));
-        pin.style.setProperty('--wave-slide', `${(progress - .11) * 90}%`);
-        pin.style.setProperty('--foam-alpha', String(Math.min(clamp((progress - .098) / .012),clamp((.128 - progress) / .016))));
+        const spray = Math.min(clamp((progress - .087) / .019), clamp((.131 - progress) / .018));
+        pin.style.setProperty('--surf-cover', String(spray));
         pin.toggleAttribute('data-neckband', progress >= .41 && progress <= .61);
         const budsStudio = progress >= .117 && progress < .402;
         pin.toggleAttribute('data-buds-studio', budsStudio);
@@ -207,7 +217,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       } catch {
         fallback();
       }
-      if (Math.abs(x - pointerX) + Math.abs(y - pointerY) > .002) queueFrame();
+      if (surfActive || Math.abs(x - pointerX) + Math.abs(y - pointerY) > .002) queueFrame();
     }
 
     function resize() {
@@ -220,10 +230,21 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const visibility = new IntersectionObserver(([entry]) => {
       near = entry.isIntersecting;
       if (near) queueFrame();
+      else lastSurfFrame = undefined;
     }, { rootMargin: '100px' });
     visibility.observe(root);
     schedule.current = queueFrame;
     window.addEventListener('scroll', queueFrame, { passive: true });
+    function updateTabVisibility() {
+      lastSurfFrame = undefined;
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else {
+        queueFrame();
+      }
+    }
+    document.addEventListener('visibilitychange', updateTabVisibility);
 
     async function load() {
       try {
@@ -253,6 +274,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       observer.disconnect();
       visibility.disconnect();
       window.removeEventListener('scroll', queueFrame);
+      document.removeEventListener('visibilitychange', updateTabVisibility);
       view?.canvas.removeEventListener('webglcontextlost', fallback);
       view?.dispose();
       schedule.current = () => {};
@@ -311,8 +333,6 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         <img src={artwork(selected)} alt="" width="1280" height="720" fetchPriority="low" />
       </picture>
       {mode === 'live' && <>
-        <img className="tour-wave" src={media('frame-wave')} alt="" />
-        <img className="tour-wave-foam" src={media('wave-foam')} alt="" />
         <svg ref={callout} aria-hidden="true" className="tour-callout" data-visible="false">
           <path fill="none" stroke="currentColor" strokeWidth="1" /><circle r="3" fill="currentColor" />
         </svg>

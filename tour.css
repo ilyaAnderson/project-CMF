@@ -69,15 +69,14 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
 .tour-live { height: calc(max(530px, 100svh - var(--header)) + 680svh); }
 .tour-stage {
   position: relative; isolation: isolate; height: clamp(560px, 55.56vw, 960px); overflow: clip;
-  --tour-progress: 0; --wave-alpha: 0; --foam-alpha: 0;
+  --tour-progress: 0;
 }
 .tour-live .tour-stage { position: sticky; top: var(--header); height: max(510px, calc(100svh - var(--header))); }
-.tour-render, .tour-poster, .tour-wave, .tour-wave-foam, .tour-shade, .tour-callout {
+.tour-render, .tour-poster, .tour-shade, .tour-callout {
   position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
 }
 .tour-render canvas { display: block; width: 100%; height: 100%; }
 .tour-poster img { height: 100%; object-fit: cover; object-position: 58% center; }
-.tour-wave { object-fit: cover; opacity: var(--wave-alpha); transform: translateX(var(--wave-slide)) scale(1.18); }
 .tour-stage[data-light] .tour-shade { opacity: .03; }
 .tour-stage[data-light] .tour-controls, .tour-stage[data-light] .tour-controls button { color: var(--ink); }
 .tour-stage[data-light] .tour-progress { background: #acaaa2; }
@@ -86,6 +85,7 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
     linear-gradient(0deg, #111516 0%, transparent 32%);
 }
 .tour-live .tour-shade {
+  opacity: calc(1 - .95 * var(--surf-cover, 0));
   background: linear-gradient(90deg, rgb(17 21 22 / .66) 0%, transparent 50%),
     linear-gradient(0deg, rgb(17 21 22 / .95) 0%, transparent 27%);
 }
@@ -210,7 +210,6 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
 .tour-mobile-title select { max-width:100%; font:inherit; color:inherit; background:transparent; border:0; min-height:44px; }
 .tour-mobile-title option { color:#171919; background:#fff; }
 .tour-live .tour-stage[data-awaiting-model] .tour-poster { display:block; opacity:1; inset:0; transform:none; }
-.tour-wave-foam { opacity:var(--foam-alpha); object-fit:cover; transform:scale(1.09); }
 .catalog-title { width:min(1440px,100%); margin:0 auto 30px; color:#fff; font:700 clamp(38px,5vw,70px)/1.1 "Noto Sans",sans-serif; letter-spacing:-.055em; }
 #product-collections { scroll-margin-top:0; }
 .device > img { display:block; width:100%; height:100%; object-fit:contain; }
