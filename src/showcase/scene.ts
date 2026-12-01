@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makeSurfTransition, prepareCoast } from './coast';
-import { coastEnd } from './chapters';
+import { budParts, budsExplodeEnd, budsExplodeStart, coastEnd, studioFadeEnd } from './chapters';
+import { acousticShellMaterial, findSurface, prepareEarbudDrawing } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const radians = T.MathUtils.degToRad;
@@ -22,10 +23,11 @@ const shots: Shot[] = [
   [0.205, [-0.25, 1.48, 5.35], [0, 1.20, 0]],
   [0.23, [-0.08, 1.94, 5.40], [0, 1.28, 0.14]],
   [0.266, [.53, 2.87, 5.87], [0, 2.26, 0.56]],
-  [0.294, [-0.58, 3.22, 4.65], [-0.51, 2.74, 0.88]],
-  [0.345, [-1.25, 3.23, 4.80], [-.91, 2.70, .83]],
-  [0.389, [-1.59, 3.27, 4.86], [-1.12, 2.70, .83]],
-  [0.412, [3.5, 2.6, 4.1], [3.6, 2.28, 1]],
+  [.294, [-.78, 3.40, 5.80], [-.51, 2.71, .86]],
+  [.345, [-1.45, 3.44, 6.10], [-.70, 2.66, .89]],
+  [.392, [-1.51, 3.42, 6.16], [-.79, 2.65, .90]],
+  [budsExplodeEnd, [-1.38, 3.36, 6.12], [-.56, 2.59, .93]],
+  [.434, [2.77, 2.90, 4.50], [3.04, 2.27, 1.00]],
   [0.47, [6.25, 2.84, 2.64], [6.35, 2.2, 0.9]],
   [0.53, [9.46, 2.62, 2.92], [9.65, 2.28, 0.9]],
   [0.575, [12.78, 3.12, 5.55], [13.2, 2.12, 0.8]],
@@ -159,9 +161,10 @@ export async function createScene(
   let disposed = false,
     width = 1,
     height = 1;
-  let outline: T.Group | undefined;
+  let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
+  let shellAnchor: T.Mesh | undefined;
+  const studioMaterials = new Set<T.MeshStandardMaterial>();
   let lastShadowProgress: number | undefined;
-  const outlineMat = new T.LineBasicMaterial({ color: 0xff9b63, transparent: true, opacity: 0.5 });
   const bg = new T.Color(),
     ink = new T.Color('#161b1f'),
     paper = new T.Color('#eeece5');
@@ -209,14 +212,13 @@ export async function createScene(
   );
   const physicalAnchor: Record<string, string> = {
     dial: 'SmartDial',
-    tip: 'L_Tip',
-    woofer: 'L_Woofer',
-    tweeter: 'L_Tweeter',
+    ...Object.fromEntries(budParts.map(({ anchor, node }) => [anchor, node])),
     'camera-main': 'CameraMain',
     'camera-wide': 'CameraUltra',
     'camera-tele': 'CameraTele',
     glyph: 'GlyphMatrix',
   };
+  const partBounds = new T.Box3();
   const bt = new T.Mesh(
     new T.RingGeometry(1.0, 1.011, 80),
     new T.MeshBasicMaterial({
@@ -280,6 +282,8 @@ export async function createScene(
         if (id === 'studio' && object.material instanceof T.MeshStandardMaterial) {
           object.material.color.multiplyScalar(0.45);
           object.material.envMapIntensity = 0.42;
+          object.material.transparent = true;
+          studioMaterials.add(object.material);
         }
         if (
           ['FaceActivity', 'FacePulse'].includes(object.name) &&
@@ -309,19 +313,8 @@ export async function createScene(
     });
     if (id === 'coast') prepareCoast(group, surfClock, surfAdvance);
     if (id === 'buds') {
-      const other = nodes.get('EarbudR')!;
-      outline = new T.Group();
-      outline.name = 'CompanionOutline';
-      other.updateWorldMatrix(true, true);
-      const inverse = other.matrixWorld.clone().invert();
-      other.traverse((child) => {
-        if (!(child instanceof T.Mesh) || child.geometry.attributes.position.count < 90) return;
-        const lines = new T.LineSegments(new T.EdgesGeometry(child.geometry, 32), outlineMat);
-        lines.applyMatrix4(inverse.clone().multiply(child.matrixWorld));
-        outline!.add(lines);
-      });
-      other.add(outline);
-      outline.visible = false;
+      drawCompanion = prepareEarbudDrawing(nodes.get('EarbudR')!);
+      shellAnchor = findSurface(nodes.get('L_Body')!, acousticShellMaterial);
     }
     group.visible = false;
     models.set(id, group);
@@ -349,7 +342,6 @@ export async function createScene(
     freeModel(scene);
     highlight.geometry.dispose();
     highlight.material.dispose();
-    outlineMat.dispose();
     surfTransition.dispose();
     environment.dispose();
     budsEnvironment.dispose();
@@ -373,9 +365,9 @@ export async function createScene(
     throw error;
   }
 
-  function poseBuds(p: number, final: number) {
+  function poseBuds(p: number, final: number, compact: boolean) {
     const buds = models.get('buds')!;
-    buds.visible = p < 0.414 || final > 0;
+    buds.visible = p < .435 || final > 0;
     if (!buds.visible) return;
     const lineup = final > 0;
     const onShore = p < coastEnd;
@@ -383,8 +375,8 @@ export async function createScene(
     const open = lineup ? 0 : 0.7 * ramp(p, 0.183, 0.2) + .95 * ramp(p, 0.2, 0.231);
     nodes.get('LidHinge')!.rotation.x = -open;
     const unfold = lineup ? 0 : ramp(p, 0.269, 0.302);
-    const depart = lineup ? 0 : ramp(p, 0.392, 0.412);
-    buds.position.set(lineup ? 13.9 : -depart * 3.1, lineup ? 0.04 : -unfold * 2.7, lineup ? 11.8 : 0);
+    const depart = lineup ? 0 : ramp(p, budsExplodeEnd, .434);
+    buds.position.set(lineup ? 13.9 : -depart * 3.1, lineup ? 0.04 : -unfold * 4.55, lineup ? 11.8 : 0);
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
     if (onShore) {
@@ -401,11 +393,12 @@ export async function createScene(
       const rest = rests.get(ear.name)!;
       ear.position.copy(rest.pos);
       ear.position.x += release * (isLeft ? 0.09 : 0.53);
-      ear.position.y += release * (isLeft ? 2.15 : 1.63) + unfold * 2.7;
+      ear.position.y += release * (isLeft ? 2.15 : 1.63) + unfold * 4.55;
       // Move out of the moulded pocket and past the lip before rising over the open lid.
       const clearance = lineup ? 0 : 1.85 * ramp(p, .231, .249) * (1 - ramp(p, .261, .285));
       ear.position.z += clearance + release * (isLeft ? 1.0 : .58);
       ear.rotation.copy(rest.rot);
+      ear.scale.copy(rest.scale);
       ear.rotation.z = mix(rest.rot.z, isLeft ? 0.12 : -0.24, release);
       ear.rotation.y = (isLeft ? mix(1.04, -.12, unfold) : -.51) * release;
       if (onShore) {
@@ -413,18 +406,18 @@ export async function createScene(
         ear.rotation.set(0, radians(isLeft ? -39 : 18), radians(isLeft ? 57 : 15));
       }
     }
-    for (const [part, distance, a, b] of [
-      ['L_Tip', 1.33, 0.291, 0.375],
-      ['L_Nozzle', 0.94, 0.311, 0.38],
-      ['L_Woofer', 0.66, 0.319, 0.366],
-      ['L_Tweeter', 0.32, 0.353, 0.389],
-    ] as const)
-      nodes.get(part)!.position.x = rests.get(part)!.pos.x - distance * (lineup ? 0 : ramp(p, a, b));
-    if (outline) {
-      const wire = unfold > 0.66;
-      outline.visible = wire;
-      for (const child of right.children) if (child !== outline) child.visible = !wire;
+    for (const part of budParts) {
+      const from = 'moveFrom' in part ? part.moveFrom : part.start - .004;
+      const travel = lineup ? 0 : ramp(p, from, part.stop);
+      nodes.get(part.node)!.position.x = rests.get(part.node)!.pos.x + part.offset * travel;
     }
+    const drawing = !lineup && p >= budsExplodeStart && p < .435;
+    const drawingPose = lineup ? 0 : ramp(p, .281, .312);
+    right.position.x += drawingPose * (compact ? -.51 : .56);
+    right.position.y -= drawingPose * (compact ? 1.37 : .06);
+    right.rotation.y -= drawingPose * .34;
+    right.scale.multiplyScalar(1 - drawingPose * (compact ? .17 : .03));
+    for (const part of right.children) part.visible = !drawing;
     nodes.get('SmartDial')!.rotation.z = 0.62 * ramp(p, 0.145, 0.176) * (lineup ? 0 : 1);
   }
   function render(p: number, px: number, py: number, anchor?: string, surfTime = 0) {
@@ -432,7 +425,7 @@ export async function createScene(
     if (p >= 0.017) preload(['studio']);
     if (p >= 0.275) preload(['neckband', 'phone']);
     if (p >= 0.63) preload(['watch-interior', 'watch']);
-    const productLight = ramp(p, .104, .122) * (1 - ramp(p, .39, .411));
+    const productLight = ramp(p, .104, .122) * (1 - ramp(p, budsExplodeEnd, studioFadeEnd));
     dialFlag.value = productLight;
     const end = ramp(p, 0.977, 0.999),
       compact = width / height < 0.92;
@@ -446,12 +439,14 @@ export async function createScene(
     surfClock.value = surfTime;
     surfAdvance.value = ramp(p, .054, coastEnd);
     if (studio) {
-      studio.visible = p >= coastEnd && p < 0.805 && end === 0 && productLight < .995;
+      const graphite = 1 - productLight;
+      studio.visible = p >= coastEnd && p < .805 && end === 0 && graphite > .001;
+      for (const material of studioMaterials) material.opacity = graphite;
       studio.position.x = p < 0.41 ? 0 : mix(0, 15.4, ramp(p, 0.41, 0.61));
     }
-    poseBuds(p, end);
+    poseBuds(p, end, compact);
     if (neck) {
-      neck.visible = (p > 0.387 && p < 0.628) || end > 0;
+      neck.visible = (p >= budsExplodeEnd && p < .628) || end > 0;
       visible('NeckbandProduct', end > 0);
       visible('NeckbandTracking', end === 0);
       neck.position.set(end ? 18.42 : 8, end ? 1.54 : 2.2, end ? 11.5 : 0.9);
@@ -512,8 +507,8 @@ export async function createScene(
     const needed: Asset =
       p < coastEnd
         ? 'coast'
-        : p < 0.397
-          ? 'studio'
+        : p < budsExplodeEnd
+          ? 'buds'
           : p < 0.56
             ? 'neckband'
             : p < 0.785
@@ -539,11 +534,12 @@ export async function createScene(
       (shots.length - 1);
     cameraPath.getPoint(u, eye);
     focusPath.getPoint(u, target);
-    // Keep portrait macro shots legible and fit all four products in the final frame.
+    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, budsExplodeEnd, .436));
+    // Keep portrait macro shots legible and fit the exploded row and inset drawing.
     if (compact) {
       const fit = Math.max(
         1,
-        (0.88 + 0.48 * ramp(p, 0.282, 0.312) * (1 - ramp(p, 0.39, 0.41))) / camera.aspect,
+        (0.88 + 0.36 * diagramMix) / camera.aspect,
       );
       eye
         .sub(target)
@@ -552,6 +548,10 @@ export async function createScene(
       eye.x += end * 0.44;
       target.x += end * 0.44;
       target.y -= end * 0.2;
+      eye.x -= diagramMix * .29;
+      target.x -= diagramMix * .29;
+      eye.y -= diagramMix * .27;
+      target.y -= diagramMix * .27;
     } else {
       target.x -= end * 1.06;
       eye.x -= end * 1.06;
@@ -607,12 +607,24 @@ export async function createScene(
     lastShadowProgress = p;
     renderer.render(scene, camera);
     surfTransition.render(renderer, p);
+    const activePart = budParts.find((part) => part.anchor === anchor);
     const part = anchor && nodes.get(physicalAnchor[anchor]);
+    let marker: readonly [number, number] | undefined;
     if (part) {
-      part.getWorldPosition(v).project(camera);
-      if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1)
-        return [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2] as const;
+      if (activePart) {
+        partBounds.setFromObject(anchor === 'shell' ? shellAnchor ?? part : part, true).getCenter(v);
+      } else {
+        part.getWorldPosition(v);
+      }
+      v.project(camera);
+      if (v.z > -1 && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) {
+        marker = [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2];
+      }
     }
+    const drawingOpacity = ramp(p, budsExplodeStart - .006, budsExplodeStart + .006)
+      * (1 - ramp(p, budsExplodeEnd - .001, .431));
+    const drawing = drawCompanion && drawingOpacity > .001 ? drawCompanion(camera, width, height) : undefined;
+    return { marker, drawing, drawingOpacity };
   }
   return {
     canvas: renderer.domElement,

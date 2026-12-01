@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { beats, chapters, coastEnd, steppedIndex } from '../showcase/chapters';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex, studioFadeEnd } from '../showcase/chapters';
 export const media = (name: string) => `material/cmf/${name}.webp`;
 
 type Engine = typeof import('../showcase/scene');
@@ -44,6 +44,14 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const callout = useRef<SVGSVGElement>(null);
+  const companion = useRef<SVGSVGElement>(null);
+  const copy = useRef<HTMLDivElement>(null);
+  const calloutFrame = useRef<{
+    rect: DOMRect;
+    marker: readonly [number, number] | undefined;
+    beat: number;
+    exploded: boolean;
+  } | undefined>(undefined);
   const loadingDialog = useRef<HTMLDialogElement>(null);
   const framesHeading = useRef<HTMLHeadingElement>(null);
   const explicitEntry = useRef(false);
@@ -127,6 +135,36 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     }
   }, [mode]);
 
+  const updateCallout = useCallback(() => {
+    const svg = callout.current;
+    const frame = calloutFrame.current;
+    if (!svg || !frame) return;
+    const { rect, marker, beat, exploded } = frame;
+    const activeCopy = copy.current;
+    const copyMatches = activeCopy?.dataset.beat === String(beat);
+    if (!marker || (rect.width <= 620 && !exploded) || (exploded && !copyMatches)) {
+      svg.setAttribute('data-visible', 'false');
+      return;
+    }
+
+    const [x, y] = marker;
+    let leader = `M ${rect.width * .23} ${rect.height * .69} H ${Math.max(rect.width * .27, x - 32)} L ${x} ${y}`;
+    if (exploded && activeCopy) {
+      const box = activeCopy.getBoundingClientRect();
+      const startX = box.left - rect.left + 5;
+      const startY = box.bottom - rect.top + 10;
+      const kneeY = Math.max(startY + 9, Math.min(startY + 26, y - 22));
+      leader = `M ${startX} ${startY} V ${kneeY} H ${x - 13} L ${x} ${kneeY + 13} V ${y}`;
+    }
+    svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    svg.querySelector('path')?.setAttribute('d', leader);
+    svg.querySelector('circle')?.setAttribute('cx', String(x));
+    svg.querySelector('circle')?.setAttribute('cy', String(y));
+    svg.setAttribute('data-visible', 'true');
+  }, []);
+
+  useLayoutEffect(updateCallout, [beatIndex, updateCallout]);
+
   useEffect(() => {
     pausedRef.current = paused;
     if (paused) pointer.current = { x: 0, y: 0 };
@@ -187,32 +225,43 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         if (crossing >= 0) playAccent(audio.current, crossing);
       }
       lastProgress = progress;
-      const reactToPointer = progress >= .13 && progress < .41 && !pausedRef.current;
+      const reactToPointer = progress >= .13 && progress < budsExplodeEnd && !pausedRef.current;
       const x = reactToPointer ? pointer.current.x : 0;
       const y = reactToPointer ? pointer.current.y : 0;
       pointerX += (x - pointerX) * .16;
       pointerY += (y - pointerY) * .16;
       try {
         const caption = beats[beat];
-        const anchor = view.render(progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined, surfTime);
+        const exploded = progress >= budsExplodeStart && progress < budsExplodeEnd;
+        const budsStudio = progress >= .117 && progress < .438;
+        const fading = progress >= budsExplodeEnd && progress < studioFadeEnd;
+        const fadeTime = clamp((progress - budsExplodeEnd) / (studioFadeEnd - budsExplodeEnd));
+        const graphite = fadeTime * fadeTime * (3 - 2 * fadeTime);
+        pin.toggleAttribute('data-buds-exploded', exploded);
+        pin.toggleAttribute('data-buds-studio', budsStudio);
+        pin.toggleAttribute('data-studio-fading', fading);
+        pin.toggleAttribute('data-light', budsStudio || progress >= .987);
+
+        const { marker, drawing, drawingOpacity } = view.render(
+          progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined, surfTime,
+        ) ?? {};
         const rect = renderHost.getBoundingClientRect();
-        if (anchor && rect.width > 620) {
-          const [x, y] = anchor;
-          callout.current?.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
-          callout.current?.querySelector('path')?.setAttribute('d', `M ${rect.width * .23} ${rect.height * .69} H ${Math.max(rect.width * .27, x - 32)} L ${x} ${y}`);
-          callout.current?.querySelector('circle')?.setAttribute('cx', String(x));
-          callout.current?.querySelector('circle')?.setAttribute('cy', String(y));
-          callout.current?.setAttribute('data-visible', 'true');
-        } else {
-          callout.current?.setAttribute('data-visible', 'false');
+        const viewBox = `0 0 ${rect.width} ${rect.height}`;
+        if (companion.current) {
+          companion.current.style.opacity = String(drawingOpacity ?? 0);
+          if (drawing) {
+            companion.current.setAttribute('viewBox', viewBox);
+            companion.current.querySelectorAll('path').forEach((path, i) => path.setAttribute('d', drawing[i]));
+          }
         }
+
+        calloutFrame.current = { rect, marker, beat, exploded };
+        updateCallout();
         pin.style.setProperty('--tour-progress', String(progress));
         const spray = Math.min(clamp((progress - .087) / .019), clamp((.131 - progress) / .018));
         pin.style.setProperty('--surf-cover', String(spray));
-        pin.toggleAttribute('data-neckband', progress >= .41 && progress <= .61);
-        const budsStudio = progress >= .117 && progress < .402;
-        pin.toggleAttribute('data-buds-studio', budsStudio);
-        pin.toggleAttribute('data-light', budsStudio || progress >= .987);
+        if (fading) pin.style.setProperty('--studio-graphite', String(graphite));
+        pin.toggleAttribute('data-neckband', progress >= budsExplodeEnd && progress <= .61);
         pin.querySelector('[data-percent]')!.textContent = `${String(Math.round(progress * 100)).padStart(2, '0')}%`;
       } catch {
         fallback();
@@ -278,6 +327,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       view?.canvas.removeEventListener('webglcontextlost', fallback);
       view?.dispose();
       schedule.current = () => {};
+      calloutFrame.current = undefined;
     };
   // A loading session stays mounted when it becomes live.
   }, [mode === 'loading' || mode === 'live']);
@@ -333,12 +383,16 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         <img src={artwork(selected)} alt="" width="1280" height="720" fetchPriority="low" />
       </picture>
       {mode === 'live' && <>
+        <svg ref={companion} aria-hidden="true" className="tour-bud-drawing" focusable="false">
+          <g className="tour-bud-outline"><path /><path /><path /></g>
+          <g className="tour-bud-internals"><path /><path /><path /></g>
+        </svg>
         <svg ref={callout} aria-hidden="true" className="tour-callout" data-visible="false">
           <path fill="none" stroke="currentColor" strokeWidth="1" /><circle r="3" fill="currentColor" />
         </svg>
       </>}
       <div className="tour-shade" />
-      {beat.title && <div className={`tour-copy${mode === 'live' && beatIndex > 0 ? ' tour-copy-detail' : ''}${beatIndex === beats.length - 1 ? ' tour-copy-final' : ''}`}>
+      {beat.title && <div ref={copy} data-beat={beatIndex} className={`tour-copy${mode === 'live' && beatIndex > 0 ? ' tour-copy-detail' : ''}${beatIndex === beats.length - 1 ? ' tour-copy-final' : ''}`}>
         {beatIndex === 0 && <p className="eyebrow">3D-обзор</p>}
         <h2>{beat.title}</h2>
         {beat.body && <p>{beat.body}</p>}
@@ -389,6 +443,11 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
           <figcaption aria-live="polite">
             <strong>{chapters[selected].title}</strong>
             <p>{chapters[selected].body}</p>
+            {chapters[selected].art === 'drivers' && <dl className="frame-bud-parts">
+              {budParts.map(({ anchor, title, body }) => (
+                <div key={anchor}><dt>{title}</dt><dd>{body}</dd></div>
+              ))}
+            </dl>}
           </figcaption>
           <div className="frame-pagination">
             <button className="circle-arrow" aria-label="Предыдущая сцена" disabled={selected === 0} onClick={() => seek(selected - 1)}>←</button>

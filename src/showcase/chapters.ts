@@ -1,9 +1,26 @@
 export const coastEnd = .112;
 
+export const budsExplodeStart = .291;
+export const budsExplodeEnd = .41;
+export const studioFadeEnd = .456;
+
+export const budParts = [
+  { start: budsExplodeStart, stop: .307, offset: -1.60, node: 'L_Tip', anchor: 'tip',
+    title: 'Силиконовый амбушюр', body: 'Плотно прилегает к уху и уменьшает проникновение внешнего шума.' },
+  { start: .313, stop: .328, offset: -1.13, node: 'L_Nozzle', anchor: 'nozzle',
+    title: 'Звуковод и сетка', body: 'Звуковод направляет звук в ухо, а сетка защищает канал от пыли.' },
+  { start: .334, stop: .349, offset: -.79, node: 'L_Woofer', anchor: 'woofer',
+    title: 'Басовый динамик · 11 мм', body: 'Мембрана динамика отвечает за низкие частоты.' },
+  { start: .355, moveFrom: .345, stop: .365, offset: -.54, node: 'L_Tweeter', anchor: 'tweeter',
+    title: 'Твитер · 6 мм', body: 'Отдельный динамик воспроизводит высокие частоты.' },
+  { start: .376, stop: .392, offset: .19, node: 'L_Body', anchor: 'shell',
+    title: 'Корпус вкладыша', body: 'В корпусе крепятся динамики. На ножке расположена сенсорная зона управления.' },
+] as const;
+
 export const chapters = [
   { start: 0, stop: 0, art: 'coast', title: 'Камни и волна', body: 'Кейс Buds Pro 2 на берегу. Волна переносит его в студию.' },
   { start: .13, stop: .20, art: 'case', title: 'Кейс открывается', body: 'Smart Dial, шарнир и два вкладыша, выходящие из диагональных гнёзд.' },
-  { start: .27, stop: .355, art: 'drivers', title: 'Разбор вкладыша', body: 'Силиконовый амбушюр, 11-мм басовый динамик и 6-мм твитер. Схема условная.' },
+  { start: .27, stop: .345, art: 'drivers', title: 'Разбор вкладыша', body: 'Условная схема двухдрайверного вкладыша.' },
   { start: .41, stop: .53, art: 'neckband', title: 'Длинный проход Neckband Pro', body: 'Гибридное шумоподавление до 50 дБ и подключение по Bluetooth 5.3.' },
   { start: .61, stop: .73, art: 'phone', title: 'Nothing Phone (3)', body: 'AMOLED 6,67″, три задние камеры по 50 Мп и Glyph Matrix.' },
   { start: .78, stop: .87, art: 'board', title: 'Камера внутри часов', body: 'Контроллер, чипы и память Watch Pro. Условная визуализация.' },
@@ -16,10 +33,8 @@ export const beats = [
   { start: .13, title: 'Buds Pro 2', body: 'Два динамика. Один Smart Dial.' },
   { start: .157, title: 'Smart Dial', body: 'Настройте управление в Nothing X.', anchor: 'dial' },
   { start: .183, title: '', body: '' },
-  { start: .305, title: 'Амбушюр', body: 'Мягкий силикон.', anchor: 'tip' },
-  { start: .345, title: '11 мм', body: 'Басовый динамик.', anchor: 'woofer' },
-  { start: .385, title: '6 мм', body: 'Твитер для высоких частот.', anchor: 'tweeter' },
-  { start: .41, title: 'Neckband Pro', body: 'Гибкий шейный обод.' },
+  ...budParts,
+  { start: budsExplodeEnd, title: 'Neckband Pro', body: 'Гибкий шейный обод.' },
   { start: .47, title: 'До 50 дБ', body: 'Гибридное шумоподавление.' },
   { start: .525, title: 'Smart Dial', body: 'Управление на шейном ободе.' },
   { start: .58, title: '', body: '' },
