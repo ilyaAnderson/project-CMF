@@ -2,8 +2,11 @@ export const coastEnd = .112;
 
 export const budsExplodeStart = .291;
 export const budsExplodeEnd = .41;
-export const neckStudioCut = .454;
-export const neckStudioFadeEnd = .652;
+export const windowStudioStart = .420;
+export const windowStudioFull = .470;
+export const windowStudioFadeStart = .613;
+export const windowStudioFadeEnd = .652;
+export const phoneReveal = .462;
 
 export const budParts = [
   { start: budsExplodeStart, stop: .307, offset: -1.60, node: 'L_Tip', anchor: 'tip',
@@ -22,25 +25,20 @@ export const chapters = [
   { start: 0, stop: 0, art: 'coast', title: 'Камни и волна', body: 'Кейс Buds Pro 2 на берегу. Волна переносит его в студию.' },
   { start: .13, stop: .20, art: 'case', title: 'Кейс открывается', body: 'Smart Dial, шарнир и два вкладыша, выходящие из диагональных гнёзд.' },
   { start: .27, stop: .345, art: 'drivers', title: 'Разбор вкладыша', body: 'Условная схема двухдрайверного вкладыша.' },
-  { start: budsExplodeEnd, stop: .521, art: 'neckband', title: 'Длинный проход Neckband Pro', body: 'Гибридное шумоподавление до 50 дБ и подключение по Bluetooth 5.3.' },
-  { start: .61, stop: .73, art: 'phone', title: 'Nothing Phone (3)', body: 'AMOLED 6,67″, три задние камеры по 50 Мп и Glyph Matrix.' },
+  { start: phoneReveal, stop: .515, art: 'phone', title: 'Nothing Phone (3)', body: 'AMOLED 6,67″, три задние камеры по 50 Мп и Glyph Matrix.' },
   { start: .78, stop: .87, art: 'board', title: 'Камера внутри часов', body: 'Контроллер, чипы и память Watch Pro. Условная визуализация.' },
   { start: .91, stop: .955, art: 'watch', title: 'Циферблат и финал', body: 'Часы Watch Pro с AMOLED 1,96″. Активность и пульс показаны на демонстрационных данных.' },
 ] as const;
 
 export const beats = [
-  { start: 0, title: 'С берега\nв студию', body: 'Прокрутите, чтобы открыть кейс и рассмотреть четыре устройства.' },
+  { start: 0, title: 'С берега\nв студию', body: 'Прокрутите, чтобы открыть кейс Buds Pro 2 и рассмотреть Phone (3) и Watch Pro.' },
   { start: .043, title: '', body: '' },
   { start: .13, title: 'Buds Pro 2', body: 'Два динамика. Один Smart Dial.' },
   { start: .157, title: 'Smart Dial', body: 'Настройте управление в Nothing X.', anchor: 'dial' },
   { start: .183, title: '', body: '' },
   ...budParts,
   { start: budsExplodeEnd, title: '', body: '' },
-  { start: .468, title: 'Neckband Pro', body: 'Гибкий шейный обод.' },
-  { start: .491, title: 'До 50 дБ', body: 'Гибридное шумоподавление.' },
-  { start: .535, title: 'Smart Dial', body: 'Управление на шейном ободе.' },
-  { start: .58, title: '', body: '' },
-  { start: .603, title: 'Bluetooth 5.3', body: 'Беспроводное подключение.' },
+  { start: .489, title: 'Nothing Phone (3)', body: '' },
   { start: .632, title: 'AMOLED 6,67″', body: 'Частота обновления до 120 Гц.' },
   { start: .662, title: '', body: '' },
   { start: .684, title: 'Основная камера', body: '50 Мп', anchor: 'camera-main' },

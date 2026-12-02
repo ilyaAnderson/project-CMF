@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, neckStudioCut, neckStudioFadeEnd, steppedIndex } from '../showcase/chapters';
+import {
+  beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex,
+  windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
+} from '../showcase/chapters';
 export const media = (name: string) => `material/cmf/${name}.webp`;
 
 type Engine = typeof import('../showcase/scene');
@@ -9,8 +12,8 @@ export type TourHandle = { begin: (trigger: HTMLElement) => void };
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)');
 const chapterGroups = [0, 1, 3, 4] as const;
-const groupNames = ['Камни и волна', 'Кейс', 'Neckband Pro', 'Phone (3) / Watch Pro'];
-const accents = [.108, .223, .345, .604, .728, .91, .97];
+const groupNames = ['Камни и волна', 'Кейс', 'Phone (3)', 'Watch Pro'];
+const accents = [.108, .223, .345, .489, .728, .91, .97];
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 function artwork(index: number, mobile = false) {
@@ -233,17 +236,16 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       try {
         const caption = beats[beat];
         const exploded = progress >= budsExplodeStart && progress < budsExplodeEnd;
-        const budsStudio = progress >= .117 && progress < neckStudioCut;
-        const windowStudio = progress >= neckStudioCut && progress < neckStudioFadeEnd;
+        const budsStudio = progress >= .117 && progress < windowStudioStart;
+        const windowStudio = progress >= windowStudioStart && progress < windowStudioFadeEnd;
         const windowControls = windowStudio && progress < .63;
         pin.toggleAttribute('data-buds-exploded', exploded);
         pin.toggleAttribute('data-buds-studio', budsStudio);
         pin.toggleAttribute('data-window-studio', windowStudio);
         pin.toggleAttribute('data-light', budsStudio || windowControls || progress >= .987);
-        if (progress >= .613 && progress <= neckStudioFadeEnd) {
-          pin.style.setProperty('--window-fade', String(clamp((progress - .613) / (neckStudioFadeEnd - .613))));
-        } else {
-          pin.style.removeProperty('--window-fade');
+        if (windowStudio) {
+          pin.style.setProperty('--window-entry', String(clamp((progress - windowStudioStart) / (windowStudioFull - windowStudioStart))));
+          pin.style.setProperty('--window-fade', String(clamp((progress - windowStudioFadeStart) / (windowStudioFadeEnd - windowStudioFadeStart))));
         }
 
         const { marker, drawing, drawingOpacity } = view.render(
@@ -264,7 +266,6 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         pin.style.setProperty('--tour-progress', String(progress));
         const spray = Math.min(clamp((progress - .087) / .019), clamp((.131 - progress) / .018));
         pin.style.setProperty('--surf-cover', String(spray));
-        pin.toggleAttribute('data-neckband', progress >= neckStudioCut && progress <= .61);
         pin.querySelector('[data-percent]')!.textContent = `${String(Math.round(progress * 100)).padStart(2, '0')}%`;
       } catch {
         fallback();
@@ -420,7 +421,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
                 onClick={() => void toggleSound()}>{sound ? 'Выключить звук' : 'Включить звук'}</button>
               <button type="button" onClick={() => showFrames(true)}>Кадры</button>
             </>}
-            <span className="tour-count"><span data-percent style={{ display: mode === 'live' ? undefined : 'none' }}>00%</span> {selected + 1} / 7</span>
+            <span className="tour-count"><span data-percent style={{ display: mode === 'live' ? undefined : 'none' }}>00%</span> {selected + 1} / {chapters.length}</span>
           </div>
         </div>
         {mode === 'intro' && <p className="tour-mobile-cue">Прокрутите, чтобы начать <span aria-hidden="true">↓</span></p>}
@@ -436,7 +437,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     {mode === 'frames' && <div className="frame-review">
       <p className="eyebrow">3D-обзор</p>
       <h2 ref={framesHeading} tabIndex={-1}>Обзор в кадрах</h2>
-      <p>Семь глав с подписями. Выберите сцену или листайте дальше.</p>
+      <p>Выберите сцену или листайте кадры.</p>
       <div className="frame-review-grid">
         <figure>
           <picture>
@@ -454,8 +455,8 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
           </figcaption>
           <div className="frame-pagination">
             <button className="circle-arrow" aria-label="Предыдущая сцена" disabled={selected === 0} onClick={() => seek(selected - 1)}>←</button>
-            <span>{selected + 1} / 7</span>
-            <button className="circle-arrow" aria-label="Следующая сцена" disabled={selected === 6} onClick={() => seek(selected + 1)}>→</button>
+            <span>{selected + 1} / {chapters.length}</span>
+            <button className="circle-arrow" aria-label="Следующая сцена" disabled={selected === chapters.length - 1} onClick={() => seek(selected + 1)}>→</button>
           </div>
         </figure>
         <ol className="frame-list">

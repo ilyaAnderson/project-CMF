@@ -7,7 +7,7 @@
 ## Возможности
 
 - Адаптивная промо-карусель с кнопками, свайпом и паузой при фокусе или наведении.
-- Семь глав с прокруткой вперёд и назад. Первый кадр загружает кейс и берег, следующие модели подгружаются по мере просмотра. Режим «Кадры» доступен при уменьшенном движении и при отсутствии WebGL.
+- Шесть глав с прокруткой вперёд и назад. Первый кадр загружает кейс и берег, следующие модели подгружаются по мере просмотра. Режим «Кадры» доступен при уменьшенном движении и при отсутствии WebGL.
 - Каталог устройств с переключением цветовых вариантов.
 - Карточки товара с подробностями и ценой.
 - Корзина: добавление товаров, изменение количества, подсчёт суммы и сохранение в `localStorage`.
@@ -42,7 +42,7 @@ npm run build
 
 # CMF Store — interactive storefront
 
-A responsive storefront concept for CMF by Nothing devices, with a seven-chapter scroll-driven React, TypeScript and Three.js product tour. Editable Blender scenes are in `models/`.
+A responsive storefront concept for CMF by Nothing devices, with a six-chapter scroll-driven React, TypeScript and Three.js product tour. Editable Blender scenes are in `models/`.
 
 **Live demo:** https://ilyaanderson.github.io/project-CMF/
 

@@ -1,9 +1,11 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makeSurfTransition, prepareCoast } from './coast';
-import { budParts, budsExplodeEnd, budsExplodeStart, coastEnd, neckStudioCut, neckStudioFadeEnd } from './chapters';
-import { prepareNeckbandDynamics } from './neckband-dynamics';
-import { makeNeckbandHandoff, poseNeckbandFlight, windowStudioX, shadeWindowStudio } from './neckband-flight';
+import {
+  budParts, budsExplodeEnd, budsExplodeStart, coastEnd, phoneReveal,
+  windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
+} from './chapters';
+import { shadeWindowStudio, windowStudioX } from './window-studio';
 import { acousticShellMaterial, findSurface, prepareEarbudDrawing } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -29,9 +31,12 @@ const shots: Shot[] = [
   [.345, [-1.45, 3.44, 6.10], [-.70, 2.66, .89]],
   [.392, [-1.51, 3.42, 6.16], [-.79, 2.65, .90]],
   [budsExplodeEnd, [-1.38, 3.36, 6.12], [-.56, 2.59, .93]],
-  [.437, [-1.25, 3.40, 6.46], [-.56, 2.64, .90]],
-  [.584, [windowStudioX + .16, 3.36, 9.10], [windowStudioX, 2.62, -.30]],
-  [0.61, [15.35, 4.03, 5.1], [15.4, 1.58, 0.85]],
+  [.426, [.48, 3.43, 8.15], [2.05, 2.67, .86]],
+  [.444, [8.62, 3.63, 13.42], [11.00, 2.57, .15]],
+  [phoneReveal, [11.65, 3.76, 13.18], [14.03, 1.87, .33]],
+  [.486, [14.58, 3.90, 8.10], [15.20, 1.55, .81]],
+  [.515, [15.35, 4.03, 5.10], [15.40, 1.58, .85]],
+  [.573, [15.72, 3.94, 5.64], [15.40, 1.80, .85]],
   [0.64, [15.9, 2.45, 7], [15.4, 2.1, 0.85]],
   [0.69, [15.4, 2.22, 7], [15.4, 2.14, 0.85]],
   [0.714, [15.4, 2.42, 6.37], [15.4, 2.34, 0.85]],
@@ -57,7 +62,7 @@ function curve(column: 1 | 2) {
 }
 const cameraPath = curve(1),
   focusPath = curve(2);
-const assets = ['buds', 'coast', 'studio', 'neckband-studio', 'neckband', 'phone', 'watch-interior', 'watch'] as const;
+const assets = ['buds', 'coast', 'studio', 'neckband-studio', 'phone', 'watch-interior', 'watch'] as const;
 type Asset = (typeof assets)[number];
 
 function freeModel(root: T.Object3D) {
@@ -150,11 +155,11 @@ export async function createScene(
   const surfClock = { value: 0 };
   const surfAdvance = { value: 0 };
   const surfTransition = makeSurfTransition();
-  const neckbandHandoff = makeNeckbandHandoff();
   const windowKey = new T.Color(0xffe6cc);
   const windowBounce = new T.Color(0xdceafb);
   const windowBackdrop = new T.Color('#8499ad');
   const windowMaterials = new Set<T.MeshStandardMaterial>();
+  const windowReveal = { value: 0 };
   const sunset = new T.Color(0xffc694);
   const shoreKey = new T.Color(0xffe6c8);
   const studioKey = new T.Color(0xfff0de);
@@ -168,7 +173,6 @@ export async function createScene(
     height = 1;
   let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
   let shellAnchor: T.Mesh | undefined;
-  let deformNeckband: ReturnType<typeof prepareNeckbandDynamics> | undefined;
   const studioMaterials = new Set<T.MeshStandardMaterial>();
   let lastShadowProgress: number | undefined;
   const bg = new T.Color(),
@@ -225,21 +229,6 @@ export async function createScene(
     glyph: 'GlyphMatrix',
   };
   const partBounds = new T.Box3();
-  const bt = new T.Mesh(
-    new T.RingGeometry(1.0, 1.011, 80),
-    new T.MeshBasicMaterial({
-      color: 0xc2dcdf,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      side: T.DoubleSide,
-    }),
-  );
-  bt.rotation.x = -Math.PI / 2;
-  bt.position.set(15.4, 1.48, 0.85);
-  bt.scale.set(1.84, 1, 1);
-  scene.add(bt);
-
   async function fetchAsset(id: Asset) {
     const response = await fetch(`material/cmf/models/${id}.glb`, { signal });
     if (!response.ok) throw new Error(`${id}: ${response.status}`);
@@ -289,7 +278,8 @@ export async function createScene(
         if (id === 'neckband-studio' && object.material instanceof T.MeshStandardMaterial) {
           windowMaterials.add(object.material);
           shadeWindowStudio(object.material,
-            object.name === 'LoftSweep' || object.material.name === 'Floor • honed blue limestone');
+            object.name === 'LoftSweep' || object.material.name === 'Floor • honed blue limestone',
+            windowReveal, bg);
           object.material.fog = false;
         }
         if (id === 'studio' && object.material instanceof T.MeshStandardMaterial) {
@@ -324,7 +314,6 @@ export async function createScene(
         }
       }
     });
-    if (id === 'neckband') deformNeckband = prepareNeckbandDynamics(group);
     if (id === 'neckband-studio') group.position.x = windowStudioX;
     if (id === 'coast') prepareCoast(group, surfClock, surfAdvance);
     if (id === 'buds') {
@@ -358,7 +347,6 @@ export async function createScene(
     highlight.geometry.dispose();
     highlight.material.dispose();
     surfTransition.dispose();
-    neckbandHandoff.dispose();
     environment.dispose();
     budsEnvironment.dispose();
     key.shadow.dispose();
@@ -383,7 +371,7 @@ export async function createScene(
 
   function poseBuds(p: number, final: number, compact: boolean) {
     const buds = models.get('buds')!;
-    buds.visible = p < neckStudioCut || final > 0;
+    buds.visible = p < windowStudioFull || final > 0;
     if (!buds.visible) return;
     const lineup = final > 0;
     const onShore = p < coastEnd;
@@ -391,7 +379,7 @@ export async function createScene(
     const open = lineup ? 0 : 0.7 * ramp(p, 0.183, 0.2) + .95 * ramp(p, 0.2, 0.231);
     nodes.get('LidHinge')!.rotation.x = -open;
     const unfold = lineup ? 0 : ramp(p, 0.269, 0.302);
-    const depart = lineup ? 0 : ramp(p, .429, neckStudioCut);
+    const depart = lineup ? 0 : ramp(p, .418, windowStudioFull);
     buds.position.set(lineup ? 13.9 : -depart * 3.1, lineup ? 0.04 : -unfold * 4.55, lineup ? 11.8 : 0);
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
@@ -427,7 +415,7 @@ export async function createScene(
       const travel = lineup ? 0 : ramp(p, from, part.stop);
       nodes.get(part.node)!.position.x = rests.get(part.node)!.pos.x + part.offset * travel;
     }
-    const drawing = !lineup && p >= budsExplodeStart && p < neckStudioCut;
+    const drawing = !lineup && p >= budsExplodeStart && p < windowStudioFull;
     const drawingPose = lineup ? 0 : ramp(p, .281, .312);
     right.position.x += drawingPose * (compact ? -.51 : .56);
     right.position.y -= drawingPose * (compact ? 1.37 : .06);
@@ -439,17 +427,20 @@ export async function createScene(
   function render(p: number, px: number, py: number, anchor?: string, surfTime = 0) {
     if (disposed) return;
     if (p >= 0.017) preload(['studio']);
-    if (p >= .268) preload(['neckband', 'neckband-studio', 'phone']);
+    if (p >= .268) preload(['neckband-studio', 'phone']);
     if (p >= 0.63) preload(['watch-interior', 'watch']);
-    const productLight = p < neckStudioCut ? ramp(p, .104, .122) : 0;
-    const windowLight = p < neckStudioCut ? 0 : 1 - ramp(p, .613, neckStudioFadeEnd);
+    const studioEntry = ramp(p, .104, .122);
+    const windowEntry = ramp(p, windowStudioStart, windowStudioFull);
+    windowReveal.value = windowEntry;
+    const windowExit = ramp(p, windowStudioFadeStart, windowStudioFadeEnd);
+    const productLight = studioEntry * (1 - windowEntry);
+    const windowLight = windowEntry * (1 - windowExit);
     dialFlag.value = productLight;
     const end = ramp(p, 0.977, 0.999),
       compact = width / height < 0.92;
     const coast = models.get('coast')!,
       studio = models.get('studio'),
-      windowStudio = models.get('neckband-studio'),
-      neck = models.get('neckband');
+      windowStudio = models.get('neckband-studio');
     const phone = models.get('phone'),
       inside = models.get('watch-interior'),
       watch = models.get('watch');
@@ -457,35 +448,31 @@ export async function createScene(
     surfClock.value = surfTime;
     surfAdvance.value = ramp(p, .054, coastEnd);
     if (studio) {
-      const graphite = (1 - productLight) * (1 - windowLight);
+      const graphite = Math.max(1 - studioEntry, windowExit);
       studio.visible = p >= coastEnd && p < .805 && end === 0 && graphite > .001;
       for (const material of studioMaterials) material.opacity = graphite;
-      studio.position.x = p < 0.41 ? 0 : mix(0, 15.4, ramp(p, 0.41, 0.61));
+      studio.position.x = p < windowStudioStart ? 0 : 15.4;
     }
     if (windowStudio) {
       windowStudio.visible = windowLight > .001;
       for (const material of windowMaterials) {
-        const fading = windowLight < .999;
+        const fading = windowExit > .001;
         material.transparent = fading;
         material.depthWrite = !fading;
-        material.opacity = windowLight;
+        material.opacity = 1 - windowExit;
       }
     }
     poseBuds(p, end, compact);
-    if (neck) {
-      neck.visible = (p >= budsExplodeEnd && p < .629) || end > 0;
-      visible('NeckbandProduct', p < neckStudioCut || end > 0);
-      visible('NeckbandTracking', p >= neckStudioCut && end === 0);
-    }
     if (phone) {
-      phone.visible = (p > .581 && p < .827) || end > 0;
+      phone.visible = (p >= phoneReveal && p < .827) || end > 0;
+      const arrive = ramp(p, phoneReveal, .510);
+      const lift = ramp(p, .555, .638);
       phone.position.set(
-        end ? 15.02 : 15.4,
-        end ? 1.69 : mix(-1.22, mix(1.55, 2.14, ramp(p, .61, .64)), ramp(p, .582, .610)),
-        end ? 11.45 : 0.85,
+        end ? 15.02 : mix(16.03, 15.4, arrive),
+        end ? 1.69 : mix(.48, mix(1.55, 2.14, lift), arrive),
+        end ? 11.45 : .85,
       );
       phone.rotation.order = 'YXZ';
-      const lift = ramp(p, 0.61, 0.643);
       phone.rotation.set(
         (1 - lift) * 1.13,
         Math.PI * (1 - lift + ramp(p, 0.643, 0.689)),
@@ -502,8 +489,6 @@ export async function createScene(
         highlight.position.z = 0.087;
       }
     }
-    bt.visible = p > 0.589 && p < 0.624;
-    bt.material.opacity = 0.7 * ramp(p, 0.589, 0.606) * (1 - ramp(p, 0.613, 0.624));
     if (inside) {
       inside.visible = p >= 0.785 && p < 0.91;
       inside.position.set(15.4, 1.74, 9.96);
@@ -530,9 +515,9 @@ export async function createScene(
     }
     const required: Asset[] =
       p < coastEnd ? ['coast']
-        : p < budsExplodeEnd ? ['buds']
-        : p < neckStudioCut ? ['buds', 'neckband']
-        : p < .61 ? ['neckband', 'neckband-studio']
+        : p < windowStudioStart ? ['buds']
+        : p < phoneReveal ? ['neckband-studio']
+        : p < windowStudioFadeEnd ? ['neckband-studio', 'phone']
         : p < .785 ? ['phone']
         : p < .91 ? ['watch-interior']
         : ['watch'];
@@ -542,7 +527,8 @@ export async function createScene(
     floor.material.color.copy(ink).lerp(paper, end);
     contact.material.opacity = productLight * (1 - ramp(p, .270, .287));
     contact.visible = contact.material.opacity > .001;
-    bg.copy(coast.visible ? skyColor : ink).lerp(whiteStudio, productLight).lerp(windowBackdrop, windowLight).lerp(paper, end);
+    bg.copy(coast.visible ? skyColor : ink).lerp(whiteStudio, studioEntry);
+    bg.lerp(windowBackdrop, windowEntry).lerp(ink, windowExit).lerp(paper, end);
     fog.color.copy(bg);
     fog.density = coast.visible ? .008 : end ? 0.022 : .038 * (1 - Math.max(productLight, windowLight));
     let index = shots.findIndex((shot) => p <= shot[0]);
@@ -554,46 +540,38 @@ export async function createScene(
       (shots.length - 1);
     cameraPath.getPoint(u, eye);
     focusPath.getPoint(u, target);
-    if (p >= budsExplodeEnd && p < neckStudioCut) {
-      const room = ramp(p, budsExplodeEnd, .433);
-      eye.set(-1.38 + room * .24, 3.36 + room * .08, 6.12 + room * .79);
-      target.set(-.56 + room * .17, 2.59 + room * .28, .93);
-    }
-    if (p >= neckStudioCut && p <= .61) {
-      // Hold the window room's composition until the phone is ready for its own close-up.
-      const phoneApproach = ramp(p, .586, .61);
-      eye.set(windowStudioX + .16 + phoneApproach * 1.79, 3.36 + phoneApproach * .67, 9.10 - phoneApproach * 4);
-      target.set(windowStudioX + phoneApproach * 2, 2.62 - phoneApproach * 1.04, -.30 + phoneApproach * 1.15);
-    }
-    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, .428, neckStudioCut));
+    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, .421, windowStudioFull));
     // Keep portrait macro shots legible and fit the exploded row and inset drawing.
+    let portraitLens = 1;
     if (compact) {
+      // The laid-flat phone is wider than its later upright close-up.
+      const phoneWidth = ramp(p, phoneReveal, .487) * (1 - ramp(p, .575, .627));
       const fit = Math.max(
         1,
-        (0.88 + 0.36 * diagramMix) / camera.aspect,
+        (.88 + .36 * diagramMix + .24 * phoneWidth) / camera.aspect,
       );
+      const roomLens = ramp(p, .424, .448) * (1 - ramp(p, .619, .648));
+      portraitLens = mix(1, fit, roomLens);
       eye
         .sub(target)
-        .multiplyScalar(mix(fit, Math.max(fit, 1.18 / camera.aspect), end))
+        .multiplyScalar(mix(fit, Math.max(fit, 1.18 / camera.aspect), end) / portraitLens)
         .add(target);
-      eye.x += end * 0.44;
-      target.x += end * 0.44;
+      eye.x -= end * .54;
+      target.x -= end * .54;
       target.y -= end * 0.2;
       eye.x -= diagramMix * .29;
       target.x -= diagramMix * .29;
       eye.y -= diagramMix * .27;
       target.y -= diagramMix * .27;
-      eye.x += windowLight * 1.31;
-      target.x += windowLight * 1.52;
     } else {
-      target.x -= end * 1.06;
-      eye.x -= end * 1.06;
+      target.x -= end * 1.48;
+      eye.x -= end * 1.48;
     }
     // A longer portrait lens keeps the open lid and its tray at photographic proportions.
     const telephoto = ramp(p, .177, .220) * (1 - ramp(p, .257, .293));
     const lensFactor = 1 + telephoto * 1.45;
     eye.sub(target).multiplyScalar(lensFactor).add(target);
-    const fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(radians(18)) / lensFactor));
+    const fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(radians(18)) * portraitLens / lensFactor));
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -611,16 +589,6 @@ export async function createScene(
     camera.position.copy(eye);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    if (neck?.visible) {
-      if (end > 0) {
-        neck.position.set(18.42, 1.54, 11.5);
-        neck.scale.setScalar(.75);
-        neck.rotation.set(0, -.16, 0);
-      } else {
-        poseNeckbandFlight(neck, p, eye, compact);
-      }
-      deformNeckband?.(p, end === 0);
-    }
     key.target.position.copy(target);
     key.position.copy(target).add(v.set(mix(-3.2, 2.5, productLight), 5.8, 4.6));
     key.shadow.intensity = 1 - .72 * productLight;
@@ -658,7 +626,6 @@ export async function createScene(
     lastShadowProgress = p;
     renderer.render(scene, camera);
     surfTransition.render(renderer, p);
-    neckbandHandoff.render(renderer, p);
     const activePart = budParts.find((part) => part.anchor === anchor);
     const part = anchor && nodes.get(physicalAnchor[anchor]);
     let marker: readonly [number, number] | undefined;
@@ -674,7 +641,7 @@ export async function createScene(
       }
     }
     const drawingOpacity = ramp(p, budsExplodeStart - .006, budsExplodeStart + .006)
-      * (1 - ramp(p, .433, .447));
+      * (1 - ramp(p, .417, .435));
     const drawing = drawCompanion && drawingOpacity > .001 ? drawCompanion(camera, width, height) : undefined;
     return { marker, drawing, drawingOpacity };
   }
