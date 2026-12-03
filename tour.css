@@ -102,6 +102,10 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
 .tour-copy-final { color: var(--ink); bottom: 25%; }
 .tour-copy-final h2 { font-size: clamp(37px, 4.2vw, 64px); }
 .tour-copy-final .action { margin-top: 24px; }
+.tour-caption-exit { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.tour-caption-word, .tour-caption-letter { display: inline-block; }
+.tour-caption-word { max-width: 100%; }
+.tour-copy .action:focus { opacity: 1 !important; transform: none !important; }
 .tour-controls { position: absolute; z-index: 2; inset: auto var(--gutter) 30px; color: #f7f6f3; }
 .tour-progress { height: 1px; background: rgb(255 255 255 / .4); }
 .tour-progress > span { display: block; height: 2px; width: max(var(--tour-progress) * 100%, 5%); transform: translateY(-1px); background: var(--orange); }

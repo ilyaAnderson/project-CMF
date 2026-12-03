@@ -4,6 +4,7 @@ import {
   windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
 } from '../showcase/chapters';
 import { coastFrames, coastPortraitQuery } from './coast-frames';
+import { assembleCaption, CaptionTitle, scatterCaption } from './tour-caption';
 
 export const media = (name: string) => `material/cmf/${name}.webp`;
 
@@ -53,6 +54,8 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
   const callout = useRef<SVGSVGElement>(null);
   const companion = useRef<SVGSVGElement>(null);
   const copy = useRef<HTMLDivElement>(null);
+  const captionExit = useRef<HTMLDivElement>(null);
+  const captionDirection = useRef<1 | -1>(undefined);
   const calloutFrame = useRef<{
     rect: DOMRect;
     marker: readonly [number, number] | undefined;
@@ -149,7 +152,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const { rect, marker, beat, exploded } = frame;
     const activeCopy = copy.current;
     const copyMatches = activeCopy?.dataset.beat === String(beat);
-    if (!marker || (rect.width <= 620 && !exploded) || (exploded && !copyMatches)) {
+    if (!marker || !copyMatches || (rect.width <= 620 && !exploded)) {
       svg.setAttribute('data-visible', 'false');
       return;
     }
@@ -172,6 +175,12 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
 
   useLayoutEffect(updateCallout, [beatIndex, updateCallout]);
 
+  useLayoutEffect(() => {
+    if (mode === 'live' && copy.current && captionDirection.current && !reducedMotion().matches) {
+      assembleCaption(copy.current, captionDirection.current);
+    }
+  }, [beatIndex, mode]);
+
   useEffect(() => {
     pausedRef.current = paused;
     if (paused) pointer.current = { x: 0, y: 0 };
@@ -189,7 +198,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const showCoast = coastFrames(coastFilm.current!, controller.signal);
     showCoast(0);
     let lastChapter = -1;
-    let lastBeat = -1;
+    let lastBeat = 0;
     let lastProgress: number | undefined;
     let near = true;
     let pointerX = 0;
@@ -216,7 +225,16 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       const chapter = steppedIndex(chapters, progress);
       const beat = steppedIndex(beats, progress);
       if (lastChapter !== chapter) { lastChapter = chapter; setSelected(chapter); }
-      if (lastBeat !== beat) { lastBeat = beat; setBeat(beat); }
+      if (lastBeat !== beat) {
+        captionDirection.current = beat > lastBeat ? 1 : -1;
+        const previous = copy.current;
+        const exit = captionExit.current;
+        if (previous && exit && Number(previous.dataset.beat) === lastBeat && !reducedMotion().matches) {
+          scatterCaption(previous, exit, captionDirection.current);
+        }
+        lastBeat = beat;
+        setBeat(beat);
+      }
       if (lastProgress !== undefined && soundRef.current && audio.current?.state === 'running' && !pausedRef.current) {
         const crossing = accents.findLastIndex(mark => progress >= mark && lastProgress! < mark);
         if (crossing >= 0) playAccent(audio.current, crossing);
@@ -395,9 +413,10 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         </svg>
       </>}
       <div className="tour-shade" />
-      {beat.title && <div ref={copy} data-beat={beatIndex} className={`tour-copy${mode === 'live' && beatIndex > 0 ? ' tour-copy-detail' : ''}${beatIndex === beats.length - 1 ? ' tour-copy-final' : ''}`}>
+      {mode === 'live' && <div ref={captionExit} className="tour-caption-exit" aria-hidden="true" inert />}
+      {beat.title && <div key={beatIndex} ref={copy} data-beat={beatIndex} className={`tour-copy${mode === 'live' && beatIndex > 0 ? ' tour-copy-detail' : ''}${beatIndex === beats.length - 1 ? ' tour-copy-final' : ''}`}>
         {beatIndex === 0 && <p className="eyebrow">3D-обзор</p>}
-        <h2>{beat.title}</h2>
+        <CaptionTitle title={beat.title} />
         {beat.body && <p>{beat.body}</p>}
         {beatIndex === 0 && <span className="scroll-cue"><span aria-hidden="true">↕</span> Прокрутите, чтобы начать</span>}
         {beatIndex === beats.length - 1 && <button type="button" className="action" onClick={onCollection}>Смотреть устройства <span aria-hidden="true">→</span></button>}
