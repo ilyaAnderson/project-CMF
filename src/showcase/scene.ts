@@ -403,7 +403,6 @@ export async function createScene(
   function render(p: number, px: number, py: number, anchor?: string) {
     if (disposed || p < coastEnd) return;
     preload(['studio']);
-    if (p >= .268) preload(['neckband-studio', 'phone']);
     if (p >= phoneReveal) preload(['watch-interior']);
     if (p >= 0.63) preload(['watch']);
     const windowEntry = ramp(p, windowStudioStart, windowStudioFull);
@@ -436,15 +435,16 @@ export async function createScene(
     }
     poseBuds(p, end, compact);
     if (phone) {
-      phone.visible = (p >= phoneReveal && p < phoneExitEnd) || end > 0;
-      const arrive = ramp(p, phoneReveal, .510);
+      // The phone is already on the sweep when the camera enters the loft.
+      phone.visible = (p >= windowStudioStart && p < phoneExitEnd) || end > 0;
+      const rise = ramp(p, .470, .510);
       const lift = ramp(p, .555, .638);
       const depart = ramp(p, phoneExitStart, phoneExitEnd);
       // The phone clears the right edge before it is hidden, including on ultrawide screens.
       const exitDistance = Math.max(6, camera.aspect * 4.8);
       phone.position.set(
-        end ? 15.02 : mix(16.03, 15.4, arrive) + depart * exitDistance,
-        end ? 1.69 : mix(.48, mix(1.55, 2.14, lift), arrive) - depart * .55,
+        end ? 15.02 : 15.4 + depart * exitDistance,
+        end ? 1.69 : mix(.48, mix(1.55, 2.14, lift), rise) - depart * .55,
         end ? 11.45 : .85 - depart * .32,
       );
       phone.rotation.order = 'YXZ';
@@ -490,7 +490,6 @@ export async function createScene(
     }
     const required: Asset[] =
       p < windowStudioStart ? ['buds']
-        : p < phoneReveal ? ['neckband-studio']
         : p < windowStudioFadeEnd ? ['neckband-studio', 'phone']
         : p < boardEntry ? ['phone']
         : p < .91 ? ['watch-interior']
@@ -623,7 +622,7 @@ export async function createScene(
     async prepare() {
       render(coastEnd, 0, 0);
       await renderer.compileAsync(scene, camera);
-      preload(['studio']);
+      preload(['neckband-studio', 'phone']);
     },
   };
 }
