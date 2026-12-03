@@ -11,6 +11,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const radians = T.MathUtils.degToRad;
 const mix = T.MathUtils.lerp;
 const ramp = (p: number, a: number, b: number) => T.MathUtils.smoothstep(p, a, b);
+const phoneExitStart = .762;
+const phoneExitEnd = .832;
+const boardEntry = .785;
+const closeClip = .018;
 type Point = [number, number, number];
 type Shot = [number, Point, Point];
 
@@ -93,7 +97,7 @@ export async function createScene(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(36, 1, 0.018, 130);
+  const camera = new T.PerspectiveCamera(36, 1, closeClip, 130);
   const generator = new T.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const environment = generator.fromScene(room, 0.04);
@@ -400,7 +404,8 @@ export async function createScene(
     if (disposed || p < coastEnd) return;
     preload(['studio']);
     if (p >= .268) preload(['neckband-studio', 'phone']);
-    if (p >= 0.63) preload(['watch-interior', 'watch']);
+    if (p >= phoneReveal) preload(['watch-interior']);
+    if (p >= 0.63) preload(['watch']);
     const windowEntry = ramp(p, windowStudioStart, windowStudioFull);
     windowReveal.value = windowEntry;
     const windowExit = ramp(p, windowStudioFadeStart, windowStudioFadeEnd);
@@ -415,8 +420,8 @@ export async function createScene(
       inside = models.get('watch-interior'),
       watch = models.get('watch');
     if (studio) {
-      const graphite = windowExit;
-      studio.visible = p >= coastEnd && p < .805 && end === 0 && graphite > .001;
+      const graphite = windowExit * (1 - ramp(p, boardEntry, .820));
+      studio.visible = graphite > .001;
       for (const material of studioMaterials) material.opacity = graphite;
       studio.position.x = p < windowStudioStart ? 0 : 15.4;
     }
@@ -431,19 +436,22 @@ export async function createScene(
     }
     poseBuds(p, end, compact);
     if (phone) {
-      phone.visible = (p >= phoneReveal && p < .827) || end > 0;
+      phone.visible = (p >= phoneReveal && p < phoneExitEnd) || end > 0;
       const arrive = ramp(p, phoneReveal, .510);
       const lift = ramp(p, .555, .638);
+      const depart = ramp(p, phoneExitStart, phoneExitEnd);
+      // The phone clears the right edge before it is hidden, including on ultrawide screens.
+      const exitDistance = Math.max(6, camera.aspect * 4.8);
       phone.position.set(
-        end ? 15.02 : mix(16.03, 15.4, arrive),
-        end ? 1.69 : mix(.48, mix(1.55, 2.14, lift), arrive),
-        end ? 11.45 : .85,
+        end ? 15.02 : mix(16.03, 15.4, arrive) + depart * exitDistance,
+        end ? 1.69 : mix(.48, mix(1.55, 2.14, lift), arrive) - depart * .55,
+        end ? 11.45 : .85 - depart * .32,
       );
       phone.rotation.order = 'YXZ';
       phone.rotation.set(
         (1 - lift) * 1.13,
-        Math.PI * (1 - lift + ramp(p, 0.643, 0.689)),
-        (1 - lift) * 1.56,
+        Math.PI * (1 - lift + ramp(p, 0.643, 0.689)) - depart * .47,
+        (1 - lift) * 1.56 - depart * .12,
         'YXZ',
       );
       if (end) phone.rotation.set(0, Math.PI - 0.09, 0);
@@ -457,7 +465,7 @@ export async function createScene(
       }
     }
     if (inside) {
-      inside.visible = p >= 0.785 && p < 0.91;
+      inside.visible = p >= phoneExitStart && p < 0.91;
       inside.position.set(15.4, 1.74, 9.96);
     }
     if (watch) {
@@ -484,7 +492,7 @@ export async function createScene(
       p < windowStudioStart ? ['buds']
         : p < phoneReveal ? ['neckband-studio']
         : p < windowStudioFadeEnd ? ['neckband-studio', 'phone']
-        : p < .785 ? ['phone']
+        : p < boardEntry ? ['phone']
         : p < .91 ? ['watch-interior']
         : ['watch'];
     host.parentElement?.toggleAttribute('data-awaiting-model', required.some((asset) => !models.has(asset)));
@@ -518,10 +526,14 @@ export async function createScene(
       );
       const roomLens = ramp(p, .424, .448) * (1 - ramp(p, .619, .648));
       portraitLens = mix(1, fit, roomLens);
+      const cameraHeight = eye.y;
       eye
         .sub(target)
         .multiplyScalar(mix(fit, Math.max(fit, 1.18 / camera.aspect), end) / portraitLens)
         .add(target);
+      // Widen the portrait framing without lifting the camera through the metal enclosure.
+      const insideFraming = ramp(p, phoneExitStart, boardEntry) * (1 - ramp(p, .887, .905));
+      eye.y = mix(eye.y, cameraHeight, insideFraming);
       eye.x -= end * .54;
       target.x -= end * .54;
       target.y -= end * 0.2;
@@ -538,8 +550,12 @@ export async function createScene(
     const lensFactor = 1 + telephoto * 1.45;
     eye.sub(target).multiplyScalar(lensFactor).add(target);
     const fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(radians(18)) * portraitLens / lensFactor));
-    if (camera.fov !== fov) {
+    // Keep fine phone details resolvable without clipping the later circuit-board macro.
+    const phoneClip = ramp(p, phoneReveal - .012, phoneReveal) * (1 - ramp(p, phoneExitEnd, .858));
+    const near = mix(closeClip, .18, Math.max(phoneClip, end));
+    if (camera.fov !== fov || camera.near !== near) {
       camera.fov = fov;
+      camera.near = near;
       camera.updateProjectionMatrix();
     }
     const distance = eye.distanceTo(target);
@@ -555,14 +571,14 @@ export async function createScene(
     key.shadow.intensity = 1 - .72 * productLight;
     rim.target.position.copy(target);
     rim.position.copy(target).add(v.set(3.2, 2.5, -4));
-    warmth.visible = p >= 0.785 && p < 0.91;
     const darkInterior = ramp(p, 0.782, 0.813) * (1 - ramp(p, 0.897, 0.912));
     key.intensity = mix(2.24 - .46 * productLight, 0.46, darkInterior);
     rim.color.set(0xff8d62).lerp(neutralRim, productLight);
     rim.intensity = 2.65 - productLight * 1.53;
     fill.intensity = mix(0.55, 0.14, darkInterior);
     scene.environmentIntensity = mix(0.38, 0.16, darkInterior);
-    warmth.intensity = 2.7;
+    warmth.intensity = 2.7 * darkInterior;
+    warmth.visible = darkInterior > 0;
     key.color.copy(studioKey).lerp(windowKey, windowLight);
     if (windowLight > 0) {
       key.position.x -= windowLight * 4.7;
