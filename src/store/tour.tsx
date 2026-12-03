@@ -3,6 +3,8 @@ import {
   beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex,
   windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
 } from '../showcase/chapters';
+import { coastFrames, coastPortraitQuery } from './coast-frames';
+
 export const media = (name: string) => `material/cmf/${name}.webp`;
 
 type Engine = typeof import('../showcase/scene');
@@ -46,6 +48,8 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const coastFilm = useRef<HTMLImageElement>(null);
+  const [coastPoster] = useState(() => media(matchMedia(coastPortraitQuery).matches ? 'frame-coast-mobile' : 'coast'));
   const callout = useRef<SVGSVGElement>(null);
   const companion = useRef<SVGSVGElement>(null);
   const copy = useRef<HTMLDivElement>(null);
@@ -182,9 +186,8 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const renderHost = host.current!;
     let view: Scene | undefined;
     let frame = 0;
-    let lastSurfFrame: number | undefined;
-    let surfTime = 0;
-    let lastSurfRender = 0;
+    const showCoast = coastFrames(coastFilm.current!, controller.signal);
+    showCoast(0);
     let lastChapter = -1;
     let lastBeat = -1;
     let lastProgress: number | undefined;
@@ -204,21 +207,12 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       if (!frame && view && near && !lost && !document.hidden) frame = requestAnimationFrame(draw);
     }
 
-    function draw(now: number) {
+    function draw() {
       frame = 0;
       if (!view || modeRef.current !== 'live' || !near) return;
       const top = parseFloat(getComputedStyle(pin).top);
       const distance = Math.max(1, root.offsetHeight - pin.offsetHeight);
       const progress = Math.round(clamp((top - root.getBoundingClientRect().top) / distance) * 10000) / 10000;
-      const stageRect = pin.getBoundingClientRect();
-      const surfActive = progress < coastEnd && stageRect.bottom > 0 && stageRect.top < innerHeight && !pausedRef.current;
-      if (surfActive && lastSurfFrame !== undefined) surfTime += Math.min(.10, (now - lastSurfFrame) / 1000);
-      lastSurfFrame = surfActive ? now : undefined;
-      if (surfActive && progress === lastProgress && now - lastSurfRender < 32) {
-        queueFrame();
-        return;
-      }
-      lastSurfRender = now;
       const chapter = steppedIndex(chapters, progress);
       const beat = steppedIndex(beats, progress);
       if (lastChapter !== chapter) { lastChapter = chapter; setSelected(chapter); }
@@ -235,8 +229,12 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       pointerY += (y - pointerY) * .16;
       try {
         const caption = beats[beat];
+        const beach = progress < coastEnd;
+        pin.toggleAttribute('data-coast-frames', beach);
+        if (beach) pin.removeAttribute('data-awaiting-model');
+        showCoast(progress);
         const exploded = progress >= budsExplodeStart && progress < budsExplodeEnd;
-        const budsStudio = progress >= .117 && progress < windowStudioStart;
+        const budsStudio = progress >= coastEnd && progress < windowStudioStart;
         const windowStudio = progress >= windowStudioStart && progress < windowStudioFadeEnd;
         const windowControls = windowStudio && progress < .63;
         pin.toggleAttribute('data-buds-exploded', exploded);
@@ -249,7 +247,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         }
 
         const { marker, drawing, drawingOpacity } = view.render(
-          progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined, surfTime,
+          progress, pointerX, pointerY, 'anchor' in caption ? caption.anchor : undefined,
         ) ?? {};
         const rect = renderHost.getBoundingClientRect();
         const viewBox = `0 0 ${rect.width} ${rect.height}`;
@@ -264,13 +262,12 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         calloutFrame.current = { rect, marker, beat, exploded };
         updateCallout();
         pin.style.setProperty('--tour-progress', String(progress));
-        const spray = Math.min(clamp((progress - .087) / .019), clamp((.131 - progress) / .018));
-        pin.style.setProperty('--surf-cover', String(spray));
+        pin.style.setProperty('--coast-wash', String(clamp((progress - .09) / (coastEnd - .09))));
         pin.querySelector('[data-percent]')!.textContent = `${String(Math.round(progress * 100)).padStart(2, '0')}%`;
       } catch {
         fallback();
       }
-      if (surfActive || Math.abs(x - pointerX) + Math.abs(y - pointerY) > .002) queueFrame();
+      if (Math.abs(x - pointerX) + Math.abs(y - pointerY) > .002) queueFrame();
     }
 
     function resize() {
@@ -283,13 +280,11 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const visibility = new IntersectionObserver(([entry]) => {
       near = entry.isIntersecting;
       if (near) queueFrame();
-      else lastSurfFrame = undefined;
     }, { rootMargin: '100px' });
     visibility.observe(root);
     schedule.current = queueFrame;
     window.addEventListener('scroll', queueFrame, { passive: true });
     function updateTabVisibility() {
-      lastSurfFrame = undefined;
       if (document.hidden) {
         cancelAnimationFrame(frame);
         frame = 0;
@@ -382,6 +377,10 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       }}
       onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; schedule.current(); }}>
       <div className="tour-render" ref={host} aria-hidden="true" />
+      {(mode === 'loading' || mode === 'live') && <img
+        ref={coastFilm} className="tour-coast-film" alt="" aria-hidden="true"
+        src={coastPoster}
+      />}
       <picture className="tour-poster">
         <source media="(max-width: 620px)" srcSet={artwork(selected, true)} />
         <img src={artwork(selected)} alt="" width="1280" height="720" fetchPriority="low" />

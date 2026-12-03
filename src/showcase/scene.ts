@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { makeSurfTransition, prepareCoast } from './coast';
 import {
   budParts, budsExplodeEnd, budsExplodeStart, coastEnd, phoneReveal,
   windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
@@ -17,9 +16,6 @@ type Shot = [number, Point, Point];
 
 // Camera and focus are sampled from the same absolute scroll position in both directions.
 const shots: Shot[] = [
-  [0, [.15, 1.14, 5.08], [.30, .72, -.12]],
-  [.05, [.05, 1.01, 4.73], [.33, .71, -.28]],
-  [.087, [-.12, .91, 4.48], [.26, .64, -.20]],
   [coastEnd, [-1.25, 1.10, 5.48], [0, 1.05, 0]],
   [0.13, [-1.34, 1.1, 5.48], [0, 1.05, 0]],
   [0.161, [-1.13, 1.81, 2.12], [-0.59, 1.61, 0.46]],
@@ -62,7 +58,7 @@ function curve(column: 1 | 2) {
 }
 const cameraPath = curve(1),
   focusPath = curve(2);
-const assets = ['buds', 'coast', 'studio', 'neckband-studio', 'phone', 'watch-interior', 'watch'] as const;
+const assets = ['buds', 'studio', 'neckband-studio', 'phone', 'watch-interior', 'watch'] as const;
 type Asset = (typeof assets)[number];
 
 function freeModel(root: T.Object3D) {
@@ -152,16 +148,11 @@ export async function createScene(
   const neutralRim = new T.Color(0xfff8ee);
   const faceReveal = { value: 1 };
   const dialFlag = { value: 0 };
-  const surfClock = { value: 0 };
-  const surfAdvance = { value: 0 };
-  const surfTransition = makeSurfTransition();
   const windowKey = new T.Color(0xffe6cc);
   const windowBounce = new T.Color(0xdceafb);
   const windowBackdrop = new T.Color('#8499ad');
   const windowMaterials = new Set<T.MeshStandardMaterial>();
   const windowReveal = { value: 0 };
-  const sunset = new T.Color(0xffc694);
-  const shoreKey = new T.Color(0xffe6c8);
   const studioKey = new T.Color(0xfff0de);
   const models = new Map<Asset, T.Group>();
   const nodes = new Map<string, T.Object3D>();
@@ -174,11 +165,9 @@ export async function createScene(
   let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
   let shellAnchor: T.Mesh | undefined;
   const studioMaterials = new Set<T.MeshStandardMaterial>();
-  let lastShadowProgress: number | undefined;
   const bg = new T.Color(),
     ink = new T.Color('#161b1f'),
     paper = new T.Color('#eeece5');
-  const skyColor = new T.Color('#8196a1');
   const whiteStudio = new T.Color('#fcfcfb');
   const floor = new T.Mesh(
     new T.PlaneGeometry(200, 200),
@@ -246,9 +235,8 @@ export async function createScene(
         scale: object.scale.clone(),
       });
       if (object instanceof T.Mesh) {
-        object.castShadow = id === 'coast' ? object.name === 'ShorePebbles'
-          : id !== 'studio' && id !== 'neckband-studio' && id !== 'watch-interior';
-        object.receiveShadow = id === 'coast' || id === 'studio' || id === 'buds';
+        object.castShadow = id !== 'studio' && id !== 'neckband-studio' && id !== 'watch-interior';
+        object.receiveShadow = id === 'studio' || id === 'buds';
         if (id === 'buds' && object.material instanceof T.MeshStandardMaterial) {
           object.material.envMap = budsEnvironment.texture;
           object.material.envMapIntensity = .88;
@@ -315,7 +303,6 @@ export async function createScene(
       }
     });
     if (id === 'neckband-studio') group.position.x = windowStudioX;
-    if (id === 'coast') prepareCoast(group, surfClock, surfAdvance);
     if (id === 'buds') {
       drawCompanion = prepareEarbudDrawing(nodes.get('EarbudR')!);
       shellAnchor = findSurface(nodes.get('L_Body')!, acousticShellMaterial);
@@ -346,7 +333,6 @@ export async function createScene(
     freeModel(scene);
     highlight.geometry.dispose();
     highlight.material.dispose();
-    surfTransition.dispose();
     environment.dispose();
     budsEnvironment.dispose();
     key.shadow.dispose();
@@ -355,13 +341,8 @@ export async function createScene(
   }
   try {
     onLoad(8, 'Подготовка студийного света');
-    let ready = 0;
-    await Promise.all(
-      (['buds', 'coast'] as Asset[]).map(async (id) => {
-        await load(id);
-        if (!signal.aborted) onLoad(8 + ++ready * 40, 'Модели кейса и побережья');
-      }),
-    );
+    await load('buds');
+    onLoad(88, 'Модель кейса загружена');
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     host.append(renderer.domElement);
   } catch (error) {
@@ -374,7 +355,6 @@ export async function createScene(
     buds.visible = p < windowStudioFull || final > 0;
     if (!buds.visible) return;
     const lineup = final > 0;
-    const onShore = p < coastEnd;
     const release = lineup ? 0 : ramp(p, 0.230, 0.278);
     const open = lineup ? 0 : 0.7 * ramp(p, 0.183, 0.2) + .95 * ramp(p, 0.2, 0.231);
     nodes.get('LidHinge')!.rotation.x = -open;
@@ -383,11 +363,6 @@ export async function createScene(
     buds.position.set(lineup ? 13.9 : -depart * 3.1, lineup ? 0.04 : -unfold * 4.55, lineup ? 11.8 : 0);
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
-    if (onShore) {
-      buds.position.set(-.12, .013, .19);
-      buds.rotation.y = radians(-13);
-      buds.scale.setScalar(.57);
-    }
     const left = nodes.get('EarbudL')!,
       right = nodes.get('EarbudR')!;
     for (const [ear, isLeft] of [
@@ -405,10 +380,7 @@ export async function createScene(
       ear.scale.copy(rest.scale);
       ear.rotation.z = mix(rest.rot.z, isLeft ? 0.12 : -0.24, release);
       ear.rotation.y = (isLeft ? mix(1.04, -.12, unfold) : -.51) * release;
-      if (onShore) {
-        ear.position.set(isLeft ? -.74 : .73, isLeft ? .778 : 1.079, isLeft ? .48 : .56);
-        ear.rotation.set(0, radians(isLeft ? -39 : 18), radians(isLeft ? 57 : 15));
-      }
+
     }
     for (const part of budParts) {
       const from = 'moveFrom' in part ? part.moveFrom : part.start - .004;
@@ -424,31 +396,26 @@ export async function createScene(
     for (const part of right.children) part.visible = !drawing;
     nodes.get('SmartDial')!.rotation.z = 0.62 * ramp(p, 0.145, 0.176) * (lineup ? 0 : 1);
   }
-  function render(p: number, px: number, py: number, anchor?: string, surfTime = 0) {
-    if (disposed) return;
-    if (p >= 0.017) preload(['studio']);
+  function render(p: number, px: number, py: number, anchor?: string) {
+    if (disposed || p < coastEnd) return;
+    preload(['studio']);
     if (p >= .268) preload(['neckband-studio', 'phone']);
     if (p >= 0.63) preload(['watch-interior', 'watch']);
-    const studioEntry = ramp(p, .104, .122);
     const windowEntry = ramp(p, windowStudioStart, windowStudioFull);
     windowReveal.value = windowEntry;
     const windowExit = ramp(p, windowStudioFadeStart, windowStudioFadeEnd);
-    const productLight = studioEntry * (1 - windowEntry);
+    const productLight = 1 - windowEntry;
     const windowLight = windowEntry * (1 - windowExit);
     dialFlag.value = productLight;
     const end = ramp(p, 0.977, 0.999),
       compact = width / height < 0.92;
-    const coast = models.get('coast')!,
-      studio = models.get('studio'),
-      windowStudio = models.get('neckband-studio');
+    const studio = models.get('studio');
+    const windowStudio = models.get('neckband-studio');
     const phone = models.get('phone'),
       inside = models.get('watch-interior'),
       watch = models.get('watch');
-    coast.visible = p < coastEnd;
-    surfClock.value = surfTime;
-    surfAdvance.value = ramp(p, .054, coastEnd);
     if (studio) {
-      const graphite = Math.max(1 - studioEntry, windowExit);
+      const graphite = windowExit;
       studio.visible = p >= coastEnd && p < .805 && end === 0 && graphite > .001;
       for (const material of studioMaterials) material.opacity = graphite;
       studio.position.x = p < windowStudioStart ? 0 : 15.4;
@@ -514,8 +481,7 @@ export async function createScene(
       visible('FacePulse', p >= 0.97 && end === 0);
     }
     const required: Asset[] =
-      p < coastEnd ? ['coast']
-        : p < windowStudioStart ? ['buds']
+      p < windowStudioStart ? ['buds']
         : p < phoneReveal ? ['neckband-studio']
         : p < windowStudioFadeEnd ? ['neckband-studio', 'phone']
         : p < .785 ? ['phone']
@@ -527,10 +493,10 @@ export async function createScene(
     floor.material.color.copy(ink).lerp(paper, end);
     contact.material.opacity = productLight * (1 - ramp(p, .270, .287));
     contact.visible = contact.material.opacity > .001;
-    bg.copy(coast.visible ? skyColor : ink).lerp(whiteStudio, studioEntry);
+    bg.copy(whiteStudio);
     bg.lerp(windowBackdrop, windowEntry).lerp(ink, windowExit).lerp(paper, end);
     fog.color.copy(bg);
-    fog.density = coast.visible ? .008 : end ? 0.022 : .038 * (1 - Math.max(productLight, windowLight));
+    fog.density = end ? .022 : .038 * (1 - Math.max(productLight, windowLight));
     let index = shots.findIndex((shot) => p <= shot[0]);
     index = index < 0 ? shots.length - 1 : Math.max(1, index);
     const u =
@@ -576,11 +542,6 @@ export async function createScene(
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    if (coast.visible && compact) {
-      eye.sub(target).multiplyScalar(1.13).add(target);
-      eye.x += .22;
-      target.x += .22;
-    }
     const distance = eye.distanceTo(target);
     eye.x -= px * distance * 0.026;
     eye.y -= py * distance * 0.022;
@@ -611,21 +572,7 @@ export async function createScene(
       rim.intensity = mix(rim.intensity, 1.30, windowLight);
       fill.intensity = mix(fill.intensity, 1.03, windowLight);
     }
-    if (coast.visible) {
-      key.color.copy(sunset);
-      key.position.copy(target).add(v.set(-5.4, 3.7, -2.35));
-      key.intensity = 2.15;
-      key.shadow.intensity = .72;
-      rim.color.copy(shoreKey);
-      rim.position.copy(target).add(v.set(.7, 4.7, 4.4));
-      rim.intensity = 1.10;
-      fill.intensity = .87;
-    }
-    key.shadow.autoUpdate = !coast.visible;
-    if (p !== lastShadowProgress) key.shadow.needsUpdate = true;
-    lastShadowProgress = p;
     renderer.render(scene, camera);
-    surfTransition.render(renderer, p);
     const activePart = budParts.find((part) => part.anchor === anchor);
     const part = anchor && nodes.get(physicalAnchor[anchor]);
     let marker: readonly [number, number] | undefined;
@@ -658,7 +605,7 @@ export async function createScene(
       renderer.setSize(w, h, false);
     },
     async prepare() {
-      render(0, 0, 0);
+      render(coastEnd, 0, 0);
       await renderer.compileAsync(scene, camera);
       preload(['studio']);
     },

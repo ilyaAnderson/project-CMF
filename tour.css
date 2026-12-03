@@ -85,7 +85,7 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
     linear-gradient(0deg, #111516 0%, transparent 32%);
 }
 .tour-live .tour-shade {
-  opacity: calc(1 - .95 * var(--surf-cover, 0));
+  opacity: calc(1 - .95 * var(--coast-wash, 0));
   background: linear-gradient(90deg, rgb(17 21 22 / .66) 0%, transparent 50%),
     linear-gradient(0deg, rgb(17 21 22 / .95) 0%, transparent 27%);
 }
@@ -272,3 +272,24 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
 .frame-bud-parts { display: grid; gap: 12px; margin: 18px 0; }
 .frame-bud-parts dt { font-weight: 750; }
 .frame-bud-parts dd { margin: 2px 0 0; color: #555950; }
+
+
+#tour-root .tour-coast-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  display: none;
+}
+#tour-root .tour-live .tour-stage[data-coast-frames] .tour-coast-film { display: block; }
+.tour-stage[data-coast-frames] .tour-render { visibility: hidden; }
+
+@media (max-width: 620px) {
+  #tour-root .tour-coast-film { height: calc(100% - 96px); }
+  .tour-live .tour-stage[data-coast-frames] { background: #e9e9e7; }
+  .tour-live .tour-stage[data-coast-frames] .tour-shade {
+    background: linear-gradient(180deg, rgb(17 21 22 / .58), transparent 37%, transparent 64%, rgb(17 21 22 / .8));
+  }
+}
