@@ -2,7 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   budParts, budsExplodeStart, coastEnd, handoffStart, phoneReveal,
-  phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull,
+  phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull, watchReveal,
 } from './chapters';
 import { shadeProductStudio } from './product-studio';
 import { acousticShellMaterial, findSurface, prepareEarbudDrawing } from './earbud-drawing';
@@ -49,7 +49,7 @@ const shots: Shot[] = [
   [0.837, [4.89, 2.34, 10.32], [phoneX, 1.93, 8.75]],
   [0.867, [5.02, 2.5, 10.8], [4.73, 1.76, 9.86]],
   [0.891, [5.07, 2.43, 11.38], [4.92, 1.8, 10.42]],
-  [0.91, [4.83, 2.21, 12.58], [phoneX, 2.16, 11.87]],
+  [watchReveal, [4.90, 2.39, 13.95], [phoneX, 2.16, 11.9]],
   [0.931, [5.44, 2.47, 14.23], [phoneX, 2.15, 12]],
   [0.951, [6.42, 2.93, 16.28], [phoneX, 2.12, 11.55]],
   [0.974, [6.00, 2.89, 15.77], [phoneX, 2.12, 11.66]],
@@ -163,12 +163,14 @@ export async function createScene(
   const nodes = new Map<string, T.Object3D>();
   const rests = new Map<string, { pos: T.Vector3; rot: T.Euler; scale: T.Vector3 }>();
   const requests = new Map<Asset, Promise<void>>();
+  const failedAssets = new Set<Asset>();
   const loader = new GLTFLoader();
   let disposed = false,
     width = 1,
     height = 1;
   let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
   let shellAnchor: T.Mesh | undefined;
+  const caseParts: T.Object3D[] = [];
   const bg = new T.Color(),
     ink = new T.Color('#161b1f'),
     paper = new T.Color('#eeece5');
@@ -306,6 +308,7 @@ export async function createScene(
     if (id === 'buds') {
       drawCompanion = prepareEarbudDrawing(nodes.get('EarbudR')!);
       shellAnchor = findSurface(nodes.get('L_Body')!, acousticShellMaterial);
+      caseParts.push(nodes.get('Buds_surfaces')!, nodes.get('LidHinge')!);
     }
     group.visible = false;
     models.set(id, group);
@@ -320,7 +323,10 @@ export async function createScene(
     for (const id of ids)
       if (!requests.has(id))
         void load(id).catch(() => {
-          if (!signal.aborted && !disposed) onError();
+          if (!signal.aborted && !disposed) {
+            failedAssets.add(id);
+            invalidate();
+          }
         });
   }
   function visible(name: string, yes: boolean) {
@@ -360,9 +366,15 @@ export async function createScene(
     const open = lineup ? 0 : (0.7 * ramp(p, .183, .2) + .95 * ramp(p, .2, .231)) * (1 - ramp(p, .460, .478));
     nodes.get('LidHinge')!.rotation.x = -open;
     const unfold = lineup ? 0 : ramp(p, .269, .302) * (1 - ramp(p, .419, .444));
-    buds.position.set(lineup ? phoneX - 1.5 : 0, lineup ? .04 : 0, lineup ? 11.8 : 0);
+    const showroom = ramp(p, .981, .998);
+    buds.position.set(
+      lineup ? phoneX - 1.5 + 6.9 * (1 - showroom) : 0,
+      lineup ? .04 : 0,
+      lineup ? mix(12.9, 11.8, showroom) : 0,
+    );
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
+    for (const part of caseParts) part.position.y = rests.get(part.name)!.pos.y - unfold * 4.55;
     const left = nodes.get('EarbudL')!,
       right = nodes.get('EarbudR')!;
     for (const [ear, isLeft] of [
@@ -399,7 +411,7 @@ export async function createScene(
   function render(p: number, px: number, py: number, anchor?: string) {
     if (disposed || p < coastEnd) return;
     if (p >= phoneReveal) preload(['watch-interior']);
-    if (p >= 0.63) preload(['watch']);
+    if (p >= .63) preload(['watch']);
     const phoneEntry = ramp(p, handoffStart, phoneLightFull);
     const phoneFade = ramp(p, phoneLightFadeStart, phoneLightFadeEnd);
     const productLight = 1 - phoneEntry;
@@ -423,10 +435,11 @@ export async function createScene(
       // Start on the same surface as the charging case, beyond the teardown framing.
       phone.visible = p < phoneExitEnd || end > 0;
       // The phone clears the right edge before it is hidden, including on ultrawide screens.
+      const showroom = ramp(p, .979, .997);
       phone.position.set(
-        end ? phoneX - .38 : phoneX + phoneOffset,
+        end ? phoneX - .38 + 8.6 * (1 - showroom) : phoneX + phoneOffset,
         end ? 1.69 : mix(.116, mix(1.55, 2.14, lift), rise) - depart * .55,
-        end ? 11.45 : .85 - depart * .32,
+        end ? mix(8.9, 11.45, showroom) : .85 - depart * .32,
       );
       phone.rotation.order = 'YXZ';
       phone.rotation.set(
@@ -446,11 +459,11 @@ export async function createScene(
       }
     }
     if (inside) {
-      inside.visible = p >= phoneExitStart && p < 0.91;
+      inside.visible = p >= phoneExitStart && p < watchReveal;
       inside.position.set(phoneX, 1.74, 9.96);
     }
     if (watch) {
-      watch.visible = p >= 0.905;
+      watch.visible = p >= watchReveal;
       watch.position.set(phoneX + 1.23 * end, mix(2.15, 1.28, end), 12);
       watch.rotation.set(
         -0.05 * ramp(p, 0.917, 0.951),
@@ -460,26 +473,30 @@ export async function createScene(
       watch.scale.setScalar(mix(1, 0.82, end));
       const hand = nodes.get('MinuteHand');
       if (hand) {
-        hand.visible = p < 0.957 || end > 0;
+        hand.visible = p < .957 || p >= .988;
         hand.rotation.z = -0.41 - 0.34 * ramp(p, 0.93, 0.955);
       }
       faceReveal.value =
         p < 0.97 ? mix(0.12, 0.89, ramp(p, 0.957, 0.966)) : mix(0.07, 0.94, ramp(p, 0.97, 0.977));
-      visible('FaceTime', p < 0.957 || end > 0);
+      visible('FaceTime', p < .957 || p >= .988);
       visible('FaceActivity', p >= 0.957 && p < 0.97);
-      visible('FacePulse', p >= 0.97 && end === 0);
+      visible('FacePulse', p >= .97 && p < .988);
     }
     const required: Asset[] =
       p < handoffStart ? ['buds']
         : p < phoneLightFadeEnd ? ['product-studio', 'phone']
         : p < boardEntry ? ['phone']
-        : p < .91 ? ['watch-interior']
-        : ['watch'];
+        : p < watchReveal ? ['watch-interior']
+        : end > 0 ? ['watch', 'buds', 'phone'] : ['watch'];
+    if (required.some(asset => failedAssets.has(asset))) {
+      onError();
+      return;
+    }
     host.parentElement?.toggleAttribute('data-awaiting-model', required.some((asset) => !models.has(asset)));
     // A continuous pale sweep replaces the graphite backdrop for the product photographs.
     floor.visible = end > 0;
     floor.material.color.copy(ink).lerp(paper, end);
-    contact.material.opacity = 1 - ramp(p, .49, caseExit);
+    contact.material.opacity = (1 - ramp(p, .27, .3)) + ramp(p, .433, .445) * (1 - ramp(p, .49, caseExit));
     contact.visible = contact.material.opacity > .001;
     phoneContact.position.x = phoneX + phoneOffset;
     phoneContact.position.z = mix(.85, .58, rise);
@@ -561,7 +578,7 @@ export async function createScene(
     camera.updateMatrixWorld();
     key.target.position.copy(target);
     key.position.copy(target).add(v.set(mix(-3.2, 2.5, productLight), 5.8, 4.6));
-    key.shadow.intensity = 1 - .72 * productLight;
+    key.shadow.intensity = mix(1 - .72 * productLight, .38, end);
     rim.target.position.copy(target);
     rim.position.copy(target).add(v.set(3.2, 2.5, -4));
     const darkInterior = ramp(p, 0.782, 0.813) * (1 - ramp(p, 0.897, 0.912));

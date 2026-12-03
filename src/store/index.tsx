@@ -10,15 +10,21 @@ function ProductTour() {
     const observer = new MutationObserver(() => setPaused(dialogs.some((dialog) => dialog.open)));
     dialogs.forEach((dialog) => observer.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
     const link = document.querySelector<HTMLAnchorElement>('.tour-nav a[href="#showcase"]');
-    const begin = (event: Event) => {
+    const begin = (event: MouseEvent) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      tour.current?.begin(link!);
+      tour.current?.begin();
+    };
+    const openFromHash = () => {
+      if (location.hash === '#showcase') tour.current?.begin();
     };
     link?.addEventListener('click', begin);
-    if (location.hash === '#showcase') tour.current?.begin(link!);
+    window.addEventListener('hashchange', openFromHash);
+    openFromHash();
     return () => {
       observer.disconnect();
       link?.removeEventListener('click', begin);
+      window.removeEventListener('hashchange', openFromHash);
     };
   }, []);
   return (
@@ -33,7 +39,7 @@ function ProductTour() {
           <h1 id="tour-intro-title">Buds Pro 2</h1>
           <p className="hero-subtitle">Два динамика. Один Smart Dial.</p>
           <div className="hero-actions">
-            <button type="button" className="action" onClick={(e) => tour.current?.begin(e.currentTarget)}>
+            <button type="button" className="action" onClick={() => tour.current?.begin()}>
               Начать 3D-обзор
             </button>
             <a className="text-action" href="#product-collections">

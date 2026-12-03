@@ -2,89 +2,105 @@ const carousel = document.querySelector(".main");
 const track = document.querySelector(".ribbon");
 const slides = [...document.querySelectorAll(".section")];
 const indicators = [...document.querySelectorAll(".progress")];
+const playback = document.querySelector(".slider-playback");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const slideDuration = 6500;
 let activeSlide = 0;
 let carouselTimer;
 let progressFrame;
-let touchStartX = 0;
+let touchStart;
+let remaining = slideDuration;
+let startedAt = 0;
+let carouselVisible = false;
+let userPaused = false;
 
-function showSlide(index) {
-  if (!track || slides.length === 0) return;
+function selectSlide(index) {
+  stopCarousel();
+  remaining = slideDuration;
   activeSlide = (index + slides.length) % slides.length;
   track.style.transform = `translateX(-${activeSlide * 100}%)`;
-  slides.forEach((slide, position) => {
-    slide.setAttribute("aria-hidden", String(position !== activeSlide));
-    slide.querySelectorAll("button").forEach((button) => {
-      button.tabIndex = position === activeSlide ? 0 : -1;
-    });
-  });
+  slides.forEach((slide, position) => { slide.inert = position !== activeSlide; });
   indicators.forEach((indicator, position) => {
     indicator.classList.remove("is-active");
     indicator.setAttribute("aria-pressed", String(position === activeSlide));
   });
-  window.cancelAnimationFrame(progressFrame);
-  const activeIndicator = indicators[activeSlide];
-  if (activeIndicator) {
-    progressFrame = window.requestAnimationFrame(() => activeIndicator.classList.add("is-active"));
-  }
+  cancelAnimationFrame(progressFrame);
+  progressFrame = requestAnimationFrame(() => indicators[activeSlide].classList.add("is-active"));
+  updateCarousel();
 }
 
 function stopCarousel() {
-  window.clearTimeout(carouselTimer);
-  window.cancelAnimationFrame(progressFrame);
-  carousel?.classList.add("is-paused");
+  if (carouselTimer === undefined) return;
+  clearTimeout(carouselTimer);
+  carouselTimer = undefined;
+  remaining = Math.max(0, remaining - (performance.now() - startedAt));
 }
 
-function startCarousel() {
-  stopCarousel();
-  if (reducedMotion.matches || document.hidden || slides.length < 2) return;
-  carousel?.classList.remove("is-paused");
-  showSlide(activeSlide);
-  carouselTimer = window.setTimeout(() => {
-    showSlide(activeSlide + 1);
-    startCarousel();
-  }, slideDuration);
+function updateCarousel() {
+  const canPlay = !userPaused && !reducedMotion.matches && !document.hidden &&
+    carouselVisible && !carousel.matches(":hover, :focus-within") && !document.querySelector("dialog[open]");
+  carousel.classList.toggle("is-paused", !canPlay);
+  if (!canPlay) {
+    stopCarousel();
+    return;
+  }
+  if (carouselTimer !== undefined) return;
+  startedAt = performance.now();
+  carouselTimer = setTimeout(() => {
+    carouselTimer = undefined;
+    selectSlide(activeSlide + 1);
+  }, remaining);
 }
 
-document.querySelector(".slider-previous")?.addEventListener("click", () => {
-  showSlide(activeSlide - 1);
-  startCarousel();
-});
-document.querySelector(".slider-next")?.addEventListener("click", () => {
-  showSlide(activeSlide + 1);
-  startCarousel();
-});
-indicators.forEach((indicator, index) => indicator.addEventListener("click", () => {
-  showSlide(index);
-  startCarousel();
-}));
-carousel?.addEventListener("mouseenter", stopCarousel);
-carousel?.addEventListener("mouseleave", startCarousel);
-carousel?.addEventListener("focusin", stopCarousel);
-carousel?.addEventListener("focusout", (event) => {
-  if (!carousel.contains(event.relatedTarget)) startCarousel();
-});
-carousel?.addEventListener("touchstart", (event) => {
-  touchStartX = event.changedTouches[0].clientX;
+document.querySelector(".slider-previous").addEventListener("click", () => selectSlide(activeSlide - 1));
+document.querySelector(".slider-next").addEventListener("click", () => selectSlide(activeSlide + 1));
+indicators.forEach((indicator, index) => indicator.addEventListener("click", () => selectSlide(index)));
+["mouseenter", "mouseleave", "focusin"].forEach(event => carousel.addEventListener(event, updateCarousel));
+carousel.addEventListener("focusout", () => queueMicrotask(updateCarousel));
+carousel.addEventListener("touchstart", event => {
+  touchStart = event.touches.length === 1 ? event.changedTouches[0] : undefined;
 }, { passive: true });
-carousel?.addEventListener("touchend", (event) => {
-  const delta = event.changedTouches[0].clientX - touchStartX;
-  if (Math.abs(delta) < 45) return;
-  showSlide(activeSlide + (delta < 0 ? 1 : -1));
-  startCarousel();
+carousel.addEventListener("touchcancel", () => { touchStart = undefined; }, { passive: true });
+carousel.addEventListener("touchend", event => {
+  const end = event.changedTouches[0];
+  if (!touchStart || end.identifier !== touchStart.identifier) return;
+  const dx = end.clientX - touchStart.clientX;
+  const dy = end.clientY - touchStart.clientY;
+  touchStart = undefined;
+  if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.3) selectSlide(activeSlide + (dx < 0 ? 1 : -1));
 }, { passive: true });
-document.addEventListener("visibilitychange", startCarousel);
-reducedMotion.addEventListener?.("change", startCarousel);
-showSlide(0);
-startCarousel();
+playback.addEventListener("click", () => {
+  userPaused = !userPaused;
+  const label = userPaused ? "Возобновить автопрокрутку" : "Приостановить автопрокрутку";
+  playback.title = label;
+  playback.setAttribute("aria-label", label);
+  playback.textContent = userPaused ? "▶" : "Ⅱ";
+  updateCarousel();
+});
+new IntersectionObserver(([entry]) => {
+  carouselVisible = entry.isIntersecting;
+  updateCarousel();
+}).observe(carousel);
+const dialogObserver = new MutationObserver(updateCarousel);
+document.querySelectorAll(".site-dialog").forEach(dialog => dialogObserver.observe(dialog, { attributes: true, attributeFilter: ["open"] }));
+document.addEventListener("visibilitychange", updateCarousel);
+reducedMotion.addEventListener("change", updateCarousel);
+selectSlide(0);
 
-document.querySelectorAll("[data-scroll-to]").forEach((button) => {
-  button.addEventListener("click", () => document.querySelector(button.dataset.scrollTo)?.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "start" }));
+function goToSection(target) {
+  const section = document.querySelector(target);
+  if (!section) return;
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({ behavior: "instant", block: "start" });
+}
+
+document.querySelectorAll("[data-scroll-to]").forEach(button => {
+  button.addEventListener("click", () => goToSection(button.dataset.scrollTo));
 });
-document.querySelector("#menu")?.addEventListener("click", (event) => {
+document.querySelector("#menu").addEventListener("click", event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  document.querySelector("#product-collections")?.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "start" });
+  goToSection("#product-collections");
 });
 
 const cartDialog = document.querySelector("#cart-dialog");
@@ -94,17 +110,31 @@ const cartTotal = document.querySelector("#cart-total");
 const cartCount = document.querySelector(".cart-count");
 const toast = document.querySelector("#toast");
 const cartKey = "cmf-store-demo-cart-v1";
-let cart = loadCart();
+const maxQuantity = 999;
+const cart = loadCart();
 let toastTimer;
 let activeProductCard = null;
 
 function loadCart() {
+  const entries = new Map();
   try {
     const value = JSON.parse(localStorage.getItem(cartKey) || "[]");
-    return Array.isArray(value) ? value.filter((item) => typeof item.id === "string" && Number.isInteger(item.quantity) && item.quantity > 0) : [];
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (!item || typeof item.id !== "string" || !Number.isSafeInteger(item.quantity) || item.quantity <= 0) continue;
+        const card = productCard(item.id);
+        if (!card) continue;
+        const options = [...card.querySelectorAll(".color")];
+        const color = options.find(option => option.dataset.color === item.color)?.dataset.color ?? selectedColor(card);
+        const key = `${item.id}:${color}`;
+        const quantity = Math.min(maxQuantity, item.quantity + (entries.get(key)?.quantity ?? 0));
+        entries.set(key, { id: item.id, color, quantity });
+      }
+    }
   } catch {
-    return [];
+    // A blocked or unreadable local store starts with an empty cart.
   }
+  return [...entries.values()];
 }
 
 function saveCart() {
@@ -130,8 +160,6 @@ function colorName(color) {
 function productDetails(card) {
   return {
     id: card.dataset.productId,
-    name: card.dataset.productName,
-    price: Number(card.dataset.productPrice),
     color: selectedColor(card),
   };
 }
@@ -139,17 +167,22 @@ function productDetails(card) {
 function addToCart(card) {
   const product = productDetails(card);
   const existing = cart.find((item) => item.id === product.id && item.color === product.color);
+  if (existing?.quantity === maxQuantity) {
+    announce("Достигнут предел количества для этого товара.");
+    return;
+  }
   if (existing) existing.quantity += 1;
   else cart.push({ ...product, quantity: 1 });
   saveCart();
   renderCart();
-  announce(`${product.name} добавлен в корзину`);
+  announce(`${card.dataset.productName} добавлен в корзину`);
 }
 
-function renderCart() {
+function renderCart(focus) {
   const totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0);
   cartCount.textContent = String(totalQuantity);
   cartCount.hidden = totalQuantity === 0;
+  document.querySelector(".shop").setAttribute("aria-label", totalQuantity ? `Открыть корзину, товаров: ${totalQuantity}` : "Открыть корзину");
   cartItems.replaceChildren();
 
   if (cart.length === 0) {
@@ -159,15 +192,19 @@ function renderCart() {
     const collection = document.createElement("a");
     collection.href = "#product-collections";
     collection.textContent = "К коллекции";
-    collection.addEventListener("click", () => cartDialog.close());
+    collection.addEventListener("click", event => {
+      event.preventDefault();
+      cartDialog.close();
+      goToSection("#product-collections");
+    });
     cartItems.append(empty, collection);
   }
 
   let total = 0;
-  cart.forEach((item) => {
+  cart.forEach((item, index) => {
     const card = productCard(item.id);
-    const name = card?.dataset.productName || item.name;
-    const price = Number(card?.dataset.productPrice || item.price);
+    const name = card.dataset.productName;
+    const price = Number(card.dataset.productPrice);
     total += price * item.quantity;
 
     const row = document.createElement("div");
@@ -182,11 +219,12 @@ function renderCart() {
 
     const controls = document.createElement("div");
     controls.className = "quantity-controls";
-    controls.setAttribute("aria-label", `Количество ${name}`);
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", `${name}, ${colorName(item.color)}`);
     controls.append(
-      quantityButton("−", "Уменьшить количество", item.id, item.color, -1),
+      quantityButton("−", "Уменьшить количество", index, -1),
       Object.assign(document.createElement("span"), { textContent: String(item.quantity), className: "quantity-value" }),
-      quantityButton("+", "Увеличить количество", item.id, item.color, 1),
+      quantityButton("+", "Увеличить количество", index, 1),
     );
     row.append(copy, controls);
     cartItems.append(row);
@@ -194,21 +232,26 @@ function renderCart() {
 
   cartTotal.textContent = `${total.toLocaleString("ru-RU")} ₽`;
   document.querySelector("#checkout-button").disabled = cart.length === 0;
+  if (focus) {
+    const row = cartItems.children[Math.min(focus.index, cart.length - 1)];
+    const buttons = row?.querySelectorAll(".quantity-button");
+    const button = buttons?.[focus.delta === 1 && !buttons[1].disabled ? 1 : 0] ?? cartItems.querySelector("a");
+    button?.focus();
+  }
 }
 
-function quantityButton(label, accessibleName, id, color, delta) {
+function quantityButton(label, accessibleName, index, delta) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "quantity-button";
   button.textContent = label;
   button.setAttribute("aria-label", accessibleName);
+  button.disabled = delta === 1 && cart[index].quantity === maxQuantity;
   button.addEventListener("click", () => {
-    const item = cart.find((entry) => entry.id === id && entry.color === color);
-    if (!item) return;
-    item.quantity += delta;
-    cart = cart.filter((entry) => entry.quantity > 0);
+    cart[index].quantity += delta;
+    if (cart[index].quantity === 0) cart.splice(index, 1);
     saveCart();
-    renderCart();
+    renderCart({ index, delta });
   });
   return button;
 }
@@ -225,12 +268,9 @@ document.querySelectorAll(".product-card").forEach((card) => {
   card.querySelectorAll(".color").forEach((button) => button.addEventListener("click", () => {
     const color = button.dataset.color;
     card.querySelectorAll(".color").forEach((option) => option.setAttribute("aria-pressed", String(option === button)));
-    card.querySelectorAll(".device > div").forEach((image) => image.classList.remove("white", "black", "gray", "orange"));
-    card.querySelector(`.device > div[id*='${color}']`)?.classList.add(color);
     card.querySelectorAll("[data-variant]").forEach((image) => {
       image.hidden = image.dataset.variant !== color;
     });
-    card.dataset.selectedColor = color;
   }));
   card.querySelector("[data-add-to-cart]")?.addEventListener("click", () => addToCart(card));
   card.querySelector("[data-open-product]")?.addEventListener("click", () => {
@@ -265,11 +305,21 @@ document.querySelector("#dialog-add-button")?.addEventListener("click", () => {
 });
 document.querySelector("#checkout-button")?.addEventListener("click", () => {
   document.querySelector("#cart-note").textContent = "Это учебная витрина: заказ и оплата не отправляются.";
-  announce("Корзина готова. Оформление в демо не подключено.");
 });
 
 [cartDialog, productDialog].forEach((dialog) => dialog?.addEventListener("click", (event) => {
   if (event.target === dialog) dialog.close();
 }));
+
+window.addEventListener("storage", event => {
+  if (event.storageArea !== localStorage || (event.key !== cartKey && event.key !== null)) return;
+  const active = document.activeElement;
+  const controls = active?.closest(".quantity-controls");
+  const focus = controls
+    ? { index: [...cartItems.children].indexOf(controls.parentElement), delta: active === controls.lastElementChild ? 1 : -1 }
+    : undefined;
+  cart.splice(0, cart.length, ...loadCart());
+  renderCart(focus);
+});
 
 renderCart();

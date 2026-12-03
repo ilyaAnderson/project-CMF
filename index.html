@@ -24,7 +24,7 @@
     </button>
 </header>
 <main id="top">
-    <div class="main" aria-label="Рекомендуемые товары">
+    <div class="main" role="region" aria-label="Рекомендуемые товары">
         <button class="slider-arrow slider-previous" type="button" aria-label="Предыдущий слайд">‹</button>
         <div class="ribbon">
             <section class="section" aria-label="CMF Phone 1">
@@ -36,7 +36,7 @@
                     </div>
                 </div>
             </section>
-            <section class="section" aria-label="CMF Buds Pro">
+            <section class="section" aria-label="CMF Buds Pro" inert>
                 <div class="card" style="background: url('material/827ed71dda7f315aaa19535dd6c9ae7d.png') no-repeat center / cover;">
                     <div class="intro">
                         <div class="name">CMF BUDS PRO</div>
@@ -45,7 +45,7 @@
                     </div>
                 </div>
             </section>
-            <section class="section" aria-label="CMF Neckband Pro">
+            <section class="section" aria-label="CMF Neckband Pro" inert>
                 <div class="card" style="background: url('material/1b502c47e38e1c725d769c450087f891.png') no-repeat center / cover;">
                     <div class="intro">
                         <div class="name">NECKBAND PRO</div>
@@ -61,8 +61,8 @@
             <button class="progress" type="button" aria-label="Слайд 3" aria-pressed="false"></button>
         </div>
         <button class="slider-arrow slider-next" type="button" aria-label="Следующий слайд">›</button>
+        <button class="slider-playback" type="button" aria-label="Приостановить автопрокрутку" title="Приостановить автопрокрутку">Ⅱ</button>
     </div>
-</main>
 <div id="tour-root"></div>
 <section class="blockproduct" id="product-collections" tabindex="-1" aria-label="Каталог">
     <h2 class="catalog-title">Коллекция</h2>
@@ -82,7 +82,7 @@
             </div>
             <div class="product-actions"><button class="details-button" type="button" data-open-product>Подробнее</button><button class="product-detail-button" type="button" data-add-to-cart>В корзину</button></div>
         </article>
-        <article id="head" class="watch product-card" data-product-id="neckband-pro" data-product-name="Neckband Pro" data-product-price="3990">
+        <article id="head" class="watch product-card" tabindex="-1" data-product-id="neckband-pro" data-product-name="Neckband Pro" data-product-price="3990">
             <div class="information">
                 <h2 class="name">Neckband Pro</h2>
                 <p class="lor">ГИБРИДНОЕ ШУМОПОДАВЛЕНИЕ ДО 50 ДБ · 5 МИКРОФОНОВ · ДО 37 ЧАСОВ ЗВУЧАНИЯ</p>
@@ -93,8 +93,10 @@
                 <button id="black-colorhead" class="color" type="button" data-color="black" aria-label="Чёрный" aria-pressed="false"></button>
                 <button id="orange-color-head" class="color" type="button" data-color="orange" aria-label="Оранжевый" aria-pressed="false"></button>
             </div>
-            <div class="device" aria-label="Изображение Neckband Pro">
-                <div id="white-head" class="dev white"></div><div id="black-head" class="dev"></div><div id="orange-head" class="dev"></div>
+            <div class="device">
+                <img data-variant="white" src="material/cmf/neckband-white.webp" alt="Neckband Pro, белый" loading="lazy">
+                <img data-variant="black" src="material/cmf/neckband-black.webp" alt="Neckband Pro, чёрный" loading="lazy" hidden>
+                <img data-variant="orange" src="material/cmf/neckband-orange.webp" alt="Neckband Pro, оранжевый" loading="lazy" hidden>
             </div>
             <div class="product-actions"><button class="details-button" type="button" data-open-product>Подробнее</button><button class="product-detail-button" type="button" data-add-to-cart>В корзину</button></div>
         </article>
@@ -123,12 +125,15 @@
                 <button id="gray-color-watch" class="color" type="button" data-color="gray" aria-label="Серый" aria-pressed="false"></button>
                 <button id="orange-color-watch" class="color" type="button" data-color="orange" aria-label="Оранжевый" aria-pressed="false"></button>
             </div>
-            <div class="device" aria-label="Изображение Watch Pro">
-                <div id="black-watch" class="dev-watch black"></div><div id="white-watch" class="dev-watch"></div><div id="gray-watch" class="dev-watch"></div><div id="orange-watch" class="dev-watch"></div>
+            <div class="device">
+                <img data-variant="black" src="material/c03e9bdad86856f671ac69ee1ea054de.png" alt="Watch Pro, чёрный" loading="lazy">
+                <img data-variant="white" src="material/b903c5b245881213539f1991a7dc673a.png" alt="Watch Pro, белый" loading="lazy" hidden>
+                <img data-variant="gray" src="material/4e8818a9a101a7e3a72bcec669f02371.png" alt="Watch Pro, серый" loading="lazy" hidden>
+                <img data-variant="orange" src="material/9111f6ef15fec70092e2f92908c5e1bb.png" alt="Watch Pro, оранжевый" loading="lazy" hidden>
             </div>
             <div class="product-actions"><button class="details-button" type="button" data-open-product>Подробнее</button><button class="product-detail-button" type="button" data-add-to-cart>В корзину</button></div>
         </article>
-        <article id="case" class="watch product-card" data-product-id="buds-pro" data-product-name="Buds Pro" data-product-price="3990">
+        <article id="case" class="watch product-card" tabindex="-1" data-product-id="buds-pro" data-product-name="Buds Pro" data-product-price="3990">
             <div class="information">
                 <h2 class="name">Buds Pro</h2>
                 <p class="lor">ГИБРИДНОЕ ШУМОПОДАВЛЕНИЕ ДО 45 ДБ · ДО 11 ЧАСОВ ЗВУЧАНИЯ · ULTRA BASS</p>
@@ -139,8 +144,10 @@
                 <button id="black-color-case" class="color" type="button" data-color="black" aria-label="Чёрный" aria-pressed="false"></button>
                 <button id="orange-color-case" class="color" type="button" data-color="orange" aria-label="Оранжевый" aria-pressed="false"></button>
             </div>
-            <div class="device" aria-label="Изображение Buds Pro">
-                <div id="white-case" class="dev-case white"></div><div id="black-case" class="dev-case"></div><div id="orange-case" class="dev-case"></div>
+            <div class="device">
+                <img data-variant="white" src="material/594e9df43f5be68df78870977d66e3f3.png" alt="Buds Pro, белый" loading="lazy">
+                <img data-variant="black" src="material/f6326174f79882b188ab05c685ada3bf.png" alt="Buds Pro, чёрный" loading="lazy" hidden>
+                <img data-variant="orange" src="material/fb91c1a17d330ca059d103e384a6119f.png" alt="Buds Pro, оранжевый" loading="lazy" hidden>
             </div>
             <div class="product-actions"><button class="details-button" type="button" data-open-product>Подробнее</button><button class="product-detail-button" type="button" data-add-to-cart>В корзину</button></div>
         </article>
@@ -151,22 +158,19 @@
         <article class="block"><h3>Выбор</h3><p>Сравнивайте модели и переключайте цвет прямо на странице.</p></article>
     </section>
 </section>
-<div class="blockdisain">
-        <div class="leftorang"></div>
-        <div class="righttext"><p id="HD">ПРЕКРАСНЫЙ ДИЗАЙН</p> <br> Мы, дизайнеры, обязаны задавать вопросы миру. <br> Предметы, которые нас окружают, их истинное значение. <br>Они содержат в себе технологии. <br>Это сущность нашего повседневного существования. <br>
-        Но если технологии так важны для нас, почему бы нам не гордиться тем, как <br>они выглядят?<br>Что мы будем чувствовать?<br><br>Давайте сделаем отличный дизайн доступным для всех. <br>Создавая продуманные устройства, которые одновременно отлично выглядят <br>и функциональны. <br>Это может служить источником радости и самовыражения. <br><br>Мы отвергаем безразличие. Тщательно продумываем каждую деталь. Цвет. <br>Материал. Обработку. <br>
-    <br>Чтобы сделать необходимое прекрасным. <br> Квинтэссенция прекрасного.</div>
+<section class="blockdisain" aria-labelledby="HD">
+    <div class="leftorang" aria-hidden="true"></div>
+    <div class="righttext">
+        <h2 id="HD">ПРЕКРАСНЫЙ ДИЗАЙН</h2>
+        <p>Мы, дизайнеры, обязаны задавать вопросы миру. Предметы, которые нас окружают, их истинное значение. Они содержат в себе технологии. Это сущность нашего повседневного существования.</p>
+        <p>Но если технологии так важны для нас, почему бы нам не гордиться тем, как они выглядят? Что мы будем чувствовать?</p>
+        <p>Давайте сделаем отличный дизайн доступным для всех. Создавая продуманные устройства, которые одновременно отлично выглядят и функциональны. Это может служить источником радости и самовыражения.</p>
+        <p>Мы отвергаем безразличие. Тщательно продумываем каждую деталь. Цвет. Материал. Обработку.</p>
+        <p>Чтобы сделать необходимое прекрасным. Квинтэссенция прекрасного.</p>
     </div>
-    <div class="notext">Это учебная копия сайта для демонстрации навыков верстки</div>
-    <footer>
-        <div class="rightbox">
-            <div class="firstbox">
-            </div>
-            <div class="secondbox"></div>
-        </div>
-        <div class="leftbox">
-        </div>
-    </footer>
+</section>
+</main>
+    <footer class="notext">Это учебная копия сайта для демонстрации навыков верстки</footer>
     <dialog class="site-dialog cart-dialog" id="cart-dialog" aria-labelledby="cart-title">
         <form method="dialog" class="dialog-close-row"><button class="dialog-close" aria-label="Закрыть корзину">×</button></form>
         <h2 id="cart-title">Корзина</h2>
@@ -174,7 +178,7 @@
         <div id="cart-items" class="cart-items"></div>
         <div class="cart-total"><span>Итого</span><strong id="cart-total">0 ₽</strong></div>
         <button class="checkout-button" id="checkout-button" type="button">Оформить</button>
-        <p class="demo-note" id="cart-note">Учебный макет: заказ и оплата не отправляются.</p>
+        <p class="demo-note" id="cart-note" role="status">Учебный макет: заказ и оплата не отправляются.</p>
     </dialog>
     <dialog class="site-dialog product-dialog" id="product-dialog" aria-labelledby="product-dialog-title">
         <form method="dialog" class="dialog-close-row"><button class="dialog-close" aria-label="Закрыть описание">×</button></form>

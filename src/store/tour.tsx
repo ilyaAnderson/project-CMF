@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import {
   beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex,
-  handoffStart, phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull,
+  collectionReveal, handoffStart, phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull, watchReveal,
 } from '../showcase/chapters';
 import { coastFrames, coastPortraitQuery } from './coast-frames';
 import { assembleCaption, CaptionTitle, scatterCaption } from './tour-caption';
@@ -11,11 +11,10 @@ export const media = (name: string) => `material/cmf/${name}.webp`;
 type Engine = typeof import('../showcase/scene');
 type Scene = Awaited<ReturnType<Engine['createScene']>>;
 type Mode = 'intro' | 'loading' | 'live' | 'frames';
-export type TourHandle = { begin: (trigger: HTMLElement) => void };
+export type TourHandle = { begin: () => void };
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)');
-const chapterGroups = [0, 1, 3, 4] as const;
-const groupNames = ['Камни и волна', 'Кейс', 'Phone (3)', 'Watch Pro'];
+const chapterNames = ['Камни и волна', 'Кейс', 'Разбор', 'Phone (3)', 'Плата', 'Watch Pro'];
 const accents = [.108, .223, .345, .489, .728, .91, .97];
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -46,6 +45,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
   const [loading, setLoading] = useState({ value: 0, label: 'Загрузка модели и света' });
   const [sound, setSound] = useState(false);
   const [canAnimate, setCanAnimate] = useState(() => !reducedMotion().matches);
+  const [modalLoading, setModalLoading] = useState(false);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -65,6 +65,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
   const loadingDialog = useRef<HTMLDialogElement>(null);
   const framesHeading = useRef<HTMLHeadingElement>(null);
   const explicitEntry = useRef(false);
+  const entryChapter = useRef(0);
   const audio = useRef<AudioContext | null>(null);
   const soundRef = useRef(false);
   const modeRef = useRef<Mode>(mode);
@@ -77,28 +78,44 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     setMode(next);
   }
 
-  const goToTour = useCallback((moveFocus: boolean) => {
+  const goToTour = useCallback((moveFocus: boolean, chapter = 0) => {
     requestAnimationFrame(() => {
+      const root = section.current;
+      if (!root) return;
       if (moveFocus) {
         const heading = modeRef.current === 'frames' ? framesHeading.current : stage.current;
         heading?.focus({ preventScroll: true });
       }
-      section.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      if (modeRef.current === 'live' && stage.current) {
+        const pin = stage.current;
+        const start = scrollY + root.getBoundingClientRect().top - parseFloat(getComputedStyle(pin).top);
+        window.scrollTo({ top: start + chapters[chapter].stop * (root.offsetHeight - pin.offsetHeight), behavior: 'instant' });
+      } else {
+        root.scrollIntoView({ behavior: 'instant', block: 'start' });
+      }
     });
   }, []);
 
   function begin(explicit: boolean) {
     if (modeRef.current === 'intro') {
       explicitEntry.current = explicit;
+      setModalLoading(explicit);
       const next = reducedMotion().matches ? 'frames' : 'loading';
       updateMode(next);
       if (next === 'frames' && explicit) goToTour(true);
-    } else if (explicit && modeRef.current !== 'loading') {
+    } else if (explicit && modeRef.current === 'loading') {
+      explicitEntry.current = true;
+      setModalLoading(true);
+    } else if (explicit) {
       goToTour(true);
     }
   }
 
   useImperativeHandle(ref, () => ({ begin: () => begin(true) }));
+
+  useLayoutEffect(() => {
+    if (mode === 'live' && explicitEntry.current) goToTour(true, entryChapter.current);
+  }, [goToTour, mode]);
 
   useEffect(() => {
     let lastY = window.scrollY;
@@ -127,14 +144,17 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     const query = reducedMotion();
     const change = () => {
       setCanAnimate(!query.matches);
-      if (query.matches && (modeRef.current === 'live' || modeRef.current === 'loading')) showFrames(false);
+      if (query.matches && (modeRef.current === 'live' || modeRef.current === 'loading')) {
+        const rect = section.current?.getBoundingClientRect();
+        showFrames(!!rect && rect.top < innerHeight && rect.bottom > 0);
+      }
     };
     query.addEventListener('change', change);
     return () => query.removeEventListener('change', change);
   }, []);
 
   useEffect(() => {
-    if (mode === 'loading' && explicitEntry.current) {
+    if (mode === 'loading' && modalLoading) {
       const dialog = loadingDialog.current;
       document.documentElement.classList.add('tour-loading-open');
       dialog?.showModal();
@@ -143,7 +163,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         document.documentElement.classList.remove('tour-loading-open');
       };
     }
-  }, [mode]);
+  }, [mode, modalLoading]);
 
   const updateCallout = useCallback(() => {
     const svg = callout.current;
@@ -208,7 +228,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     function fallback() {
       if (controller.signal.aborted || lost) return;
       lost = true;
-      if (modeRef.current === 'live') setSelected(Math.max(0, lastChapter));
+      if (modeRef.current === 'live' && lastChapter >= 0) setSelected(lastChapter);
       showFrames(root.getBoundingClientRect().top < innerHeight && root.getBoundingClientRect().bottom > 0 && modeRef.current === 'live');
     }
 
@@ -258,7 +278,10 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         pin.toggleAttribute('data-buds-exploded', exploded);
         pin.toggleAttribute('data-buds-studio', budsStudio);
         pin.toggleAttribute('data-phone-studio', phoneStudio);
-        pin.toggleAttribute('data-light', budsStudio || lightControls || progress >= .987);
+        pin.toggleAttribute('data-light', budsStudio || lightControls || progress >= collectionReveal);
+        pin.toggleAttribute('data-glyph-macro', progress >= .722 && progress < .76);
+        const watchCut = Math.min(clamp((progress - .901) / (watchReveal - .901)), clamp((.924 - progress) / (.924 - watchReveal)));
+        pin.style.setProperty('--watch-cut', String(watchCut * watchCut * (3 - 2 * watchCut)));
         if (phoneStudio) {
           pin.style.setProperty('--studio-entry', String(clamp((progress - handoffStart) / (phoneLightFull - handoffStart))));
           pin.style.setProperty('--studio-fade', String(clamp((progress - phoneLightFadeStart) / (phoneLightFadeEnd - phoneLightFadeStart))));
@@ -324,9 +347,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         await view.prepare();
         if (controller.signal.aborted || lost) return;
         setLoading({ value: 100, label: 'Обзор готов' });
-        const shouldEnter = explicitEntry.current;
         updateMode('live');
-        if (shouldEnter) goToTour(true);
         queueFrame();
       } catch {
         fallback();
@@ -343,6 +364,10 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
       document.removeEventListener('visibilitychange', updateTabVisibility);
       view?.canvas.removeEventListener('webglcontextlost', fallback);
       view?.dispose();
+      const soundContext = audio.current;
+      if (soundContext?.state === 'running') void soundContext.suspend().catch(() => {});
+      soundRef.current = false;
+      setSound(false);
       schedule.current = () => {};
       calloutFrame.current = undefined;
     };
@@ -355,6 +380,10 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
     try {
       if (!audio.current) audio.current = new AudioContext();
       if (!soundRef.current) await audio.current.resume();
+      if (modeRef.current !== 'live') {
+        await audio.current.suspend();
+        return;
+      }
       soundRef.current = !soundRef.current;
       setSound(soundRef.current);
     } catch {
@@ -364,21 +393,17 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
   }
 
   function seek(index: number) {
-    const root = section.current!;
-    const pin = stage.current!;
     if (modeRef.current !== 'live') {
       setSelected(index);
       if (modeRef.current === 'intro') showFrames(true);
       return;
     }
-    const top = parseFloat(getComputedStyle(pin).top);
-    const start = scrollY + root.getBoundingClientRect().top - top;
-    window.scrollTo({ top: start + chapters[index].stop * (root.offsetHeight - pin.offsetHeight), behavior: 'smooth' });
+    goToTour(false, index);
   }
 
   const beat = beats[mode === 'live' ? beatIndex : 0];
   const loadingPanel = <>
-    <h2 id={explicitEntry.current ? 'loading-title' : undefined}>Подготовка 3D-обзора</h2>
+    <h2 id={modalLoading ? 'loading-title' : undefined}>Подготовка 3D-обзора</h2>
     <p>{loading.label}</p>
     <progress max="100" value={loading.value} aria-label="Загрузка 3D-обзора" />
     <span className="loading-value">{loading.value}%</span>
@@ -413,6 +438,7 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         </svg>
       </>}
       <div className="tour-shade" />
+      {mode === 'live' && <div className="tour-watch-cut" aria-hidden="true" />}
       {mode === 'live' && <div ref={captionExit} className="tour-caption-exit" aria-hidden="true" inert />}
       {beat.title && <div key={beatIndex} ref={copy} data-beat={beatIndex} className={`tour-copy${mode === 'live' && beatIndex > 0 ? ' tour-copy-detail' : ''}${beatIndex === beats.length - 1 ? ' tour-copy-final' : ''}`}>
         {beatIndex === 0 && <p className="eyebrow">3D-обзор</p>}
@@ -421,14 +447,12 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         {beatIndex === 0 && <span className="scroll-cue"><span aria-hidden="true">↕</span> Прокрутите, чтобы начать</span>}
         {beatIndex === beats.length - 1 && <button type="button" className="action" onClick={onCollection}>Смотреть устройства <span aria-hidden="true">→</span></button>}
       </div>}
-      <div className="tour-controls">
+      <div className="tour-controls" inert={mode === 'loading'}>
         <div className="tour-progress" aria-hidden="true"><span /></div>
         <div className="tour-control-row">
-          <div className="tour-chapters" aria-label="Перейти к главе">
-            {chapterGroups.map((index, group) => {
-              const current = selected >= index && (chapterGroups[group + 1] === undefined || selected < chapterGroups[group + 1]);
-              return <button type="button" key={index} aria-current={current ? 'step' : undefined} onClick={() => seek(index)}>{groupNames[group]}</button>;
-            })}
+          <div className="tour-chapters" role="group" aria-label="Перейти к главе">
+            {chapters.map((chapter, index) => <button type="button" key={chapter.art} title={chapter.title}
+              aria-current={selected === index ? 'step' : undefined} onClick={() => seek(index)}>{chapterNames[index]}</button>)}
           </div>
           <label className="tour-mobile-title"><select aria-label="Перейти к главе" value={selected} onChange={event => seek(Number(event.target.value))}>
             {chapters.map((chapter, i) => <option key={chapter.art} value={i}>{chapter.title}</option>)}
@@ -444,12 +468,12 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         </div>
         {mode === 'intro' && <p className="tour-mobile-cue">Прокрутите, чтобы начать <span aria-hidden="true">↓</span></p>}
       </div>
-      {mode === 'loading' && !explicitEntry.current && <div className="tour-loading-inline"><div className="loading-panel">{loadingPanel}</div></div>}
+      {mode === 'loading' && !modalLoading && <div className="tour-loading-inline"><div className="loading-panel">{loadingPanel}</div></div>}
     </div>}
 
     <dialog ref={loadingDialog} className="loading-dialog" aria-labelledby="loading-title"
       onCancel={event => { event.preventDefault(); showFrames(true); }}>
-      {mode === 'loading' && explicitEntry.current && <div className="loading-panel">{loadingPanel}</div>}
+      {mode === 'loading' && modalLoading && <div className="loading-panel">{loadingPanel}</div>}
     </dialog>
 
     {mode === 'frames' && <div className="frame-review">
@@ -489,6 +513,8 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         <button className="action" type="button" onClick={onCollection}>Смотреть устройства <span aria-hidden="true">→</span></button>
         {canAnimate && <button className="text-action" type="button" onClick={() => {
           explicitEntry.current = true;
+          entryChapter.current = selected;
+          setModalLoading(true);
           setLoading({ value: 0, label: 'Загрузка модели и света' });
           updateMode('loading');
         }}>Открыть 3D-обзор</button>}
