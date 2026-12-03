@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import {
   beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex,
-  windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
+  handoffStart, phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull,
 } from '../showcase/chapters';
 import { coastFrames, coastPortraitQuery } from './coast-frames';
 import { assembleCaption, CaptionTitle, scatterCaption } from './tour-caption';
@@ -252,16 +252,16 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         if (beach) pin.removeAttribute('data-awaiting-model');
         showCoast(progress);
         const exploded = progress >= budsExplodeStart && progress < budsExplodeEnd;
-        const budsStudio = progress >= coastEnd && progress < windowStudioStart;
-        const windowStudio = progress >= windowStudioStart && progress < windowStudioFadeEnd;
-        const windowControls = windowStudio && progress < .63;
+        const budsStudio = progress >= coastEnd && progress < handoffStart;
+        const phoneStudio = progress >= handoffStart && progress < phoneLightFadeEnd;
+        const lightControls = phoneStudio && progress < .63;
         pin.toggleAttribute('data-buds-exploded', exploded);
         pin.toggleAttribute('data-buds-studio', budsStudio);
-        pin.toggleAttribute('data-window-studio', windowStudio);
-        pin.toggleAttribute('data-light', budsStudio || windowControls || progress >= .987);
-        if (windowStudio) {
-          pin.style.setProperty('--window-entry', String(clamp((progress - windowStudioStart) / (windowStudioFull - windowStudioStart))));
-          pin.style.setProperty('--window-fade', String(clamp((progress - windowStudioFadeStart) / (windowStudioFadeEnd - windowStudioFadeStart))));
+        pin.toggleAttribute('data-phone-studio', phoneStudio);
+        pin.toggleAttribute('data-light', budsStudio || lightControls || progress >= .987);
+        if (phoneStudio) {
+          pin.style.setProperty('--studio-entry', String(clamp((progress - handoffStart) / (phoneLightFull - handoffStart))));
+          pin.style.setProperty('--studio-fade', String(clamp((progress - phoneLightFadeStart) / (phoneLightFadeEnd - phoneLightFadeStart))));
         }
 
         const { marker, drawing, drawingOpacity } = view.render(

@@ -1,10 +1,10 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  budParts, budsExplodeEnd, budsExplodeStart, coastEnd, phoneReveal,
-  windowStudioFadeEnd, windowStudioFadeStart, windowStudioFull, windowStudioStart,
+  budParts, budsExplodeStart, coastEnd, handoffStart, phoneReveal,
+  phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull,
 } from './chapters';
-import { shadeWindowStudio, windowStudioX } from './window-studio';
+import { shadeProductStudio } from './product-studio';
 import { acousticShellMaterial, findSurface, prepareEarbudDrawing } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -15,6 +15,8 @@ const phoneExitStart = .762;
 const phoneExitEnd = .832;
 const boardEntry = .785;
 const closeClip = .018;
+const phoneX = 4.8;
+const caseExit = .573;
 type Point = [number, number, number];
 type Shot = [number, Point, Point];
 
@@ -30,28 +32,28 @@ const shots: Shot[] = [
   [.294, [-.78, 3.40, 5.80], [-.51, 2.71, .86]],
   [.345, [-1.45, 3.44, 6.10], [-.70, 2.66, .89]],
   [.392, [-1.51, 3.42, 6.16], [-.79, 2.65, .90]],
-  [budsExplodeEnd, [-1.38, 3.36, 6.12], [-.56, 2.59, .93]],
-  [.426, [.48, 3.43, 8.15], [2.05, 2.67, .86]],
-  [.444, [8.62, 3.63, 13.42], [11.00, 2.57, .15]],
-  [phoneReveal, [11.65, 3.76, 13.18], [14.03, 1.87, .33]],
-  [.486, [14.58, 3.90, 8.10], [15.20, 1.55, .81]],
-  [.515, [15.35, 4.03, 5.10], [15.40, 1.58, .85]],
-  [.573, [15.72, 3.94, 5.64], [15.40, 1.80, .85]],
-  [0.64, [15.9, 2.45, 7], [15.4, 2.1, 0.85]],
-  [0.69, [15.4, 2.22, 7], [15.4, 2.14, 0.85]],
-  [0.714, [15.4, 2.42, 6.37], [15.4, 2.34, 0.85]],
-  [0.731, [15.88, 3.46, 2.16], [15.87, 3.42, 0.97]],
-  [0.752, [15.88, 3.46, 2.16], [15.87, 3.42, 0.97]],
-  [0.78, [15.4, 2.24, 7.5], [15.4, 2.14, 0.85]],
-  [0.808, [15.4, 2.19, 9.4], [15.4, 2.14, 0.85]],
-  [0.837, [15.49, 2.34, 10.32], [15.4, 1.93, 8.75]],
-  [0.867, [15.62, 2.5, 10.8], [15.33, 1.76, 9.86]],
-  [0.891, [15.67, 2.43, 11.38], [15.52, 1.8, 10.42]],
-  [0.91, [15.43, 2.21, 12.58], [15.4, 2.16, 11.87]],
-  [0.931, [16.04, 2.47, 14.23], [15.4, 2.15, 12]],
-  [0.951, [17.02, 2.93, 16.28], [15.4, 2.12, 11.55]],
-  [0.974, [16.6, 2.89, 15.77], [15.4, 2.12, 11.66]],
-  [1, [15.94, 3.1, 20.64], [15.94, 1.66, 11.5]],
+  [handoffStart, [-1.38, 3.36, 6.12], [-.56, 2.59, .93]],
+  [.426, [-.78, 4.00, 7.03], [-.12, 1.95, .65]],
+  [.446, [1.32, 4.62, 8.60], [1.83, .91, .63]],
+  [phoneReveal, [2.63, 4.87, 8.48], [2.94, .64, .72]],
+  [.486, [4.25, 4.38, 7.15], [4.47, 1.08, .81]],
+  [.515, [4.75, 4.03, 5.10], [phoneX, 1.58, .85]],
+  [.573, [5.12, 3.94, 5.64], [phoneX, 1.80, .85]],
+  [0.64, [5.30, 2.45, 7], [phoneX, 2.1, 0.85]],
+  [0.69, [phoneX, 2.22, 7], [phoneX, 2.14, 0.85]],
+  [0.714, [phoneX, 2.42, 6.37], [phoneX, 2.34, 0.85]],
+  [0.731, [5.28, 3.46, 2.16], [5.27, 3.42, 0.97]],
+  [0.752, [5.28, 3.46, 2.16], [5.27, 3.42, 0.97]],
+  [0.78, [phoneX, 2.24, 7.5], [phoneX, 2.14, 0.85]],
+  [0.808, [phoneX, 2.19, 9.4], [phoneX, 2.14, 0.85]],
+  [0.837, [4.89, 2.34, 10.32], [phoneX, 1.93, 8.75]],
+  [0.867, [5.02, 2.5, 10.8], [4.73, 1.76, 9.86]],
+  [0.891, [5.07, 2.43, 11.38], [4.92, 1.8, 10.42]],
+  [0.91, [4.83, 2.21, 12.58], [phoneX, 2.16, 11.87]],
+  [0.931, [5.44, 2.47, 14.23], [phoneX, 2.15, 12]],
+  [0.951, [6.42, 2.93, 16.28], [phoneX, 2.12, 11.55]],
+  [0.974, [6.00, 2.89, 15.77], [phoneX, 2.12, 11.66]],
+  [1, [5.34, 3.1, 20.64], [5.34, 1.66, 11.5]],
 ];
 function curve(column: 1 | 2) {
   return new T.CatmullRomCurve3(
@@ -62,7 +64,7 @@ function curve(column: 1 | 2) {
 }
 const cameraPath = curve(1),
   focusPath = curve(2);
-const assets = ['buds', 'studio', 'neckband-studio', 'phone', 'watch-interior', 'watch'] as const;
+const assets = ['buds', 'product-studio', 'phone', 'watch-interior', 'watch'] as const;
 type Asset = (typeof assets)[number];
 
 function freeModel(root: T.Object3D) {
@@ -147,16 +149,15 @@ export async function createScene(
   const rim = new T.DirectionalLight(0xff8d62, 2.65);
   scene.add(fill, key, key.target, rim, rim.target);
   const warmth = new T.PointLight(0xff8a43, 7, 5);
-  warmth.position.set(15.3, 2.47, 9.2);
+  warmth.position.set(phoneX - .1, 2.47, 9.2);
   scene.add(warmth);
   const neutralRim = new T.Color(0xfff8ee);
   const faceReveal = { value: 1 };
   const dialFlag = { value: 0 };
-  const windowKey = new T.Color(0xffe6cc);
-  const windowBounce = new T.Color(0xdceafb);
-  const windowBackdrop = new T.Color('#8499ad');
-  const windowMaterials = new Set<T.MeshStandardMaterial>();
-  const windowReveal = { value: 0 };
+  const phoneKey = new T.Color(0xffe6cc);
+  const phoneBounce = new T.Color(0xdceafb);
+  const phoneBackdrop = new T.Color('#9cabb8');
+  const sweepLight = { value: 0 };
   const studioKey = new T.Color(0xfff0de);
   const models = new Map<Asset, T.Group>();
   const nodes = new Map<string, T.Object3D>();
@@ -168,7 +169,6 @@ export async function createScene(
     height = 1;
   let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
   let shellAnchor: T.Mesh | undefined;
-  const studioMaterials = new Set<T.MeshStandardMaterial>();
   const bg = new T.Color(),
     ink = new T.Color('#161b1f'),
     paper = new T.Color('#eeece5');
@@ -202,6 +202,13 @@ export async function createScene(
   contact.rotation.x = -Math.PI / 2;
   contact.position.set(.03, -.003, .03);
   scene.add(contact);
+  const phoneContact = new T.Mesh(
+    new T.PlaneGeometry(3.82, 2.18),
+    contact.material.clone(),
+  );
+  phoneContact.rotation.x = -Math.PI / 2;
+  phoneContact.position.set(phoneX, -.003, .85);
+  scene.add(phoneContact);
   const target = new T.Vector3(),
     eye = new T.Vector3(),
     v = new T.Vector3();
@@ -239,8 +246,8 @@ export async function createScene(
         scale: object.scale.clone(),
       });
       if (object instanceof T.Mesh) {
-        object.castShadow = id !== 'studio' && id !== 'neckband-studio' && id !== 'watch-interior';
-        object.receiveShadow = id === 'studio' || id === 'buds';
+        object.castShadow = id !== 'product-studio' && id !== 'watch-interior';
+        object.receiveShadow = id === 'buds';
         if (id === 'buds' && object.material instanceof T.MeshStandardMaterial) {
           object.material.envMap = budsEnvironment.texture;
           object.material.envMapIntensity = .88;
@@ -267,18 +274,8 @@ export async function createScene(
             };
           }
         }
-        if (id === 'neckband-studio' && object.material instanceof T.MeshStandardMaterial) {
-          windowMaterials.add(object.material);
-          shadeWindowStudio(object.material,
-            object.name === 'LoftSweep' || object.material.name === 'Floor • honed blue limestone',
-            windowReveal, bg);
-          object.material.fog = false;
-        }
-        if (id === 'studio' && object.material instanceof T.MeshStandardMaterial) {
-          object.material.color.multiplyScalar(0.45);
-          object.material.envMapIntensity = 0.42;
-          object.material.transparent = true;
-          studioMaterials.add(object.material);
+        if (id === 'product-studio' && object.material instanceof T.MeshStandardMaterial) {
+          shadeProductStudio(object.material, sweepLight, bg);
         }
         if (
           ['FaceActivity', 'FacePulse'].includes(object.name) &&
@@ -306,7 +303,6 @@ export async function createScene(
         }
       }
     });
-    if (id === 'neckband-studio') group.position.x = windowStudioX;
     if (id === 'buds') {
       drawCompanion = prepareEarbudDrawing(nodes.get('EarbudR')!);
       shellAnchor = findSurface(nodes.get('L_Body')!, acousticShellMaterial);
@@ -356,15 +352,15 @@ export async function createScene(
 
   function poseBuds(p: number, final: number, compact: boolean) {
     const buds = models.get('buds')!;
-    buds.visible = p < windowStudioFull || final > 0;
+    buds.visible = p < caseExit || final > 0;
     if (!buds.visible) return;
     const lineup = final > 0;
-    const release = lineup ? 0 : ramp(p, 0.230, 0.278);
-    const open = lineup ? 0 : 0.7 * ramp(p, 0.183, 0.2) + .95 * ramp(p, 0.2, 0.231);
+    const docking = p < .435 ? p : mix(.285, .230, ramp(p, .435, .462));
+    const release = lineup ? 0 : ramp(docking, .230, .278);
+    const open = lineup ? 0 : (0.7 * ramp(p, .183, .2) + .95 * ramp(p, .2, .231)) * (1 - ramp(p, .460, .478));
     nodes.get('LidHinge')!.rotation.x = -open;
-    const unfold = lineup ? 0 : ramp(p, 0.269, 0.302);
-    const depart = lineup ? 0 : ramp(p, .418, windowStudioFull);
-    buds.position.set(lineup ? 13.9 : -depart * 3.1, lineup ? 0.04 : -unfold * 4.55, lineup ? 11.8 : 0);
+    const unfold = lineup ? 0 : ramp(p, .269, .302) * (1 - ramp(p, .419, .444));
+    buds.position.set(lineup ? phoneX - 1.5 : 0, lineup ? .04 : 0, lineup ? 11.8 : 0);
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
     const left = nodes.get('EarbudL')!,
@@ -376,9 +372,9 @@ export async function createScene(
       const rest = rests.get(ear.name)!;
       ear.position.copy(rest.pos);
       ear.position.x += release * (isLeft ? 0.09 : 0.53);
-      ear.position.y += release * (isLeft ? 2.15 : 1.63) + unfold * 4.55;
+      ear.position.y += release * (isLeft ? 2.15 : 1.63);
       // Move out of the moulded pocket and past the lip before rising over the open lid.
-      const clearance = lineup ? 0 : 1.85 * ramp(p, .231, .249) * (1 - ramp(p, .261, .285));
+      const clearance = lineup ? 0 : 1.85 * ramp(docking, .231, .249) * (1 - ramp(docking, .261, .285));
       ear.position.z += clearance + release * (isLeft ? 1.0 : .58);
       ear.rotation.copy(rest.rot);
       ear.scale.copy(rest.scale);
@@ -388,11 +384,11 @@ export async function createScene(
     }
     for (const part of budParts) {
       const from = 'moveFrom' in part ? part.moveFrom : part.start - .004;
-      const travel = lineup ? 0 : ramp(p, from, part.stop);
+      const travel = lineup ? 0 : ramp(p, from, part.stop) * (1 - ramp(p, handoffStart, .435));
       nodes.get(part.node)!.position.x = rests.get(part.node)!.pos.x + part.offset * travel;
     }
-    const drawing = !lineup && p >= budsExplodeStart && p < windowStudioFull;
-    const drawingPose = lineup ? 0 : ramp(p, .281, .312);
+    const drawing = !lineup && p >= budsExplodeStart && p < .478;
+    const drawingPose = lineup ? 0 : ramp(p, .281, .312) * (1 - ramp(p, .416, .438));
     right.position.x += drawingPose * (compact ? -.51 : .56);
     right.position.y -= drawingPose * (compact ? 1.37 : .06);
     right.rotation.y -= drawingPose * .34;
@@ -402,54 +398,39 @@ export async function createScene(
   }
   function render(p: number, px: number, py: number, anchor?: string) {
     if (disposed || p < coastEnd) return;
-    preload(['studio']);
     if (p >= phoneReveal) preload(['watch-interior']);
     if (p >= 0.63) preload(['watch']);
-    const windowEntry = ramp(p, windowStudioStart, windowStudioFull);
-    windowReveal.value = windowEntry;
-    const windowExit = ramp(p, windowStudioFadeStart, windowStudioFadeEnd);
-    const productLight = 1 - windowEntry;
-    const windowLight = windowEntry * (1 - windowExit);
+    const phoneEntry = ramp(p, handoffStart, phoneLightFull);
+    const phoneFade = ramp(p, phoneLightFadeStart, phoneLightFadeEnd);
+    const productLight = 1 - phoneEntry;
+    const phoneLight = phoneEntry * (1 - phoneFade);
+    sweepLight.value = (.94 * phoneLight + .26 * phoneFade) * (1 - ramp(p, boardEntry, .820));
     dialFlag.value = productLight;
     const end = ramp(p, 0.977, 0.999),
       compact = width / height < 0.92;
-    const studio = models.get('studio');
-    const windowStudio = models.get('neckband-studio');
+    const studio = models.get('product-studio');
     const phone = models.get('phone'),
       inside = models.get('watch-interior'),
       watch = models.get('watch');
-    if (studio) {
-      const graphite = windowExit * (1 - ramp(p, boardEntry, .820));
-      studio.visible = graphite > .001;
-      for (const material of studioMaterials) material.opacity = graphite;
-      studio.position.x = p < windowStudioStart ? 0 : 15.4;
-    }
-    if (windowStudio) {
-      windowStudio.visible = windowLight > .001;
-      for (const material of windowMaterials) {
-        const fading = windowExit > .001;
-        material.transparent = fading;
-        material.depthWrite = !fading;
-        material.opacity = 1 - windowExit;
-      }
-    }
+    if (studio) studio.visible = sweepLight.value > .001;
     poseBuds(p, end, compact);
+    const rise = ramp(p, .474, .510);
+    const lift = ramp(p, .555, .638);
+    const depart = ramp(p, phoneExitStart, phoneExitEnd);
+    const exitDistance = Math.max(6, camera.aspect * 4.8);
+    const phoneOffset = depart * exitDistance;
     if (phone) {
-      // The phone is already on the sweep when the camera enters the loft.
-      phone.visible = (p >= windowStudioStart && p < phoneExitEnd) || end > 0;
-      const rise = ramp(p, .470, .510);
-      const lift = ramp(p, .555, .638);
-      const depart = ramp(p, phoneExitStart, phoneExitEnd);
+      // Start on the same surface as the charging case, beyond the teardown framing.
+      phone.visible = p < phoneExitEnd || end > 0;
       // The phone clears the right edge before it is hidden, including on ultrawide screens.
-      const exitDistance = Math.max(6, camera.aspect * 4.8);
       phone.position.set(
-        end ? 15.02 : 15.4 + depart * exitDistance,
-        end ? 1.69 : mix(.48, mix(1.55, 2.14, lift), rise) - depart * .55,
+        end ? phoneX - .38 : phoneX + phoneOffset,
+        end ? 1.69 : mix(.116, mix(1.55, 2.14, lift), rise) - depart * .55,
         end ? 11.45 : .85 - depart * .32,
       );
       phone.rotation.order = 'YXZ';
       phone.rotation.set(
-        (1 - lift) * 1.13,
+        (1 - lift) * mix(Math.PI / 2, 1.13, rise),
         Math.PI * (1 - lift + ramp(p, 0.643, 0.689)) - depart * .47,
         (1 - lift) * 1.56 - depart * .12,
         'YXZ',
@@ -466,11 +447,11 @@ export async function createScene(
     }
     if (inside) {
       inside.visible = p >= phoneExitStart && p < 0.91;
-      inside.position.set(15.4, 1.74, 9.96);
+      inside.position.set(phoneX, 1.74, 9.96);
     }
     if (watch) {
       watch.visible = p >= 0.905;
-      watch.position.set(mix(15.4, 16.63, end), mix(2.15, 1.28, end), 12);
+      watch.position.set(phoneX + 1.23 * end, mix(2.15, 1.28, end), 12);
       watch.rotation.set(
         -0.05 * ramp(p, 0.917, 0.951),
         -0.12 * ramp(p, 0.915, 0.951),
@@ -489,8 +470,8 @@ export async function createScene(
       visible('FacePulse', p >= 0.97 && end === 0);
     }
     const required: Asset[] =
-      p < windowStudioStart ? ['buds']
-        : p < windowStudioFadeEnd ? ['neckband-studio', 'phone']
+      p < handoffStart ? ['buds']
+        : p < phoneLightFadeEnd ? ['product-studio', 'phone']
         : p < boardEntry ? ['phone']
         : p < .91 ? ['watch-interior']
         : ['watch'];
@@ -498,12 +479,19 @@ export async function createScene(
     // A continuous pale sweep replaces the graphite backdrop for the product photographs.
     floor.visible = end > 0;
     floor.material.color.copy(ink).lerp(paper, end);
-    contact.material.opacity = productLight * (1 - ramp(p, .270, .287));
+    contact.material.opacity = 1 - ramp(p, .49, caseExit);
     contact.visible = contact.material.opacity > .001;
+    phoneContact.position.x = phoneX + phoneOffset;
+    phoneContact.position.z = mix(.85, .58, rise);
+    phoneContact.scale.set(mix(1, .72, lift) + .20 * rise, 1 + .35 * rise, 1);
+    phoneContact.material.opacity = phone
+      ? ramp(p, handoffStart, .436) * (1 - .62 * rise) * (1 - depart) * (1 - .65 * phoneFade)
+      : 0;
+    phoneContact.visible = phoneContact.material.opacity > .001;
     bg.copy(whiteStudio);
-    bg.lerp(windowBackdrop, windowEntry).lerp(ink, windowExit).lerp(paper, end);
+    bg.lerp(phoneBackdrop, phoneEntry).lerp(ink, phoneFade).lerp(paper, end);
     fog.color.copy(bg);
-    fog.density = end ? .022 : .038 * (1 - Math.max(productLight, windowLight));
+    fog.density = end ? .022 : .038 * (1 - Math.max(productLight, phoneLight));
     let index = shots.findIndex((shot) => p <= shot[0]);
     index = index < 0 ? shots.length - 1 : Math.max(1, index);
     const u =
@@ -513,18 +501,19 @@ export async function createScene(
       (shots.length - 1);
     cameraPath.getPoint(u, eye);
     focusPath.getPoint(u, target);
-    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, .421, windowStudioFull));
+    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, .421, .448));
     // Keep portrait macro shots legible and fit the exploded row and inset drawing.
     let portraitLens = 1;
     if (compact) {
       // The laid-flat phone is wider than its later upright close-up.
-      const phoneWidth = ramp(p, phoneReveal, .487) * (1 - ramp(p, .575, .627));
+      const phoneWidth = ramp(p, .435, .473) * (1 - ramp(p, .575, .627));
+      const twoDevices = ramp(p, .426, .445) * (1 - ramp(p, .457, .476));
       const fit = Math.max(
         1,
-        (.88 + .36 * diagramMix + .24 * phoneWidth) / camera.aspect,
+        (.88 + .36 * diagramMix + .24 * phoneWidth + .4 * twoDevices) / camera.aspect,
       );
-      const roomLens = ramp(p, .424, .448) * (1 - ramp(p, .619, .648));
-      portraitLens = mix(1, fit, roomLens);
+      const handoffLens = ramp(p, .426, .446) * (1 - ramp(p, .465, .486));
+      portraitLens = 1 + .21 * handoffLens;
       const cameraHeight = eye.y;
       eye
         .sub(target)
@@ -538,6 +527,8 @@ export async function createScene(
       target.y -= end * 0.2;
       eye.x -= diagramMix * .29;
       target.x -= diagramMix * .29;
+      eye.x += twoDevices * .49;
+      target.x += twoDevices * .49;
       eye.y -= diagramMix * .27;
       target.y -= diagramMix * .27;
     } else {
@@ -548,7 +539,10 @@ export async function createScene(
     const telephoto = ramp(p, .177, .220) * (1 - ramp(p, .257, .293));
     const lensFactor = 1 + telephoto * 1.45;
     eye.sub(target).multiplyScalar(lensFactor).add(target);
-    const fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(radians(18)) * portraitLens / lensFactor));
+    const budCloseup = ramp(p, .265, .291) * (1 - ramp(p, handoffStart, .437));
+    const phoneCloseup = ramp(p, .487, .515) * (1 - ramp(p, caseExit, .62));
+    const wideLens = mix(1, Math.max(1, camera.aspect / 1.72), Math.max(budCloseup, phoneCloseup));
+    const fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(radians(18)) * portraitLens / (lensFactor * wideLens)));
     // Keep fine phone details resolvable without clipping the later circuit-board macro.
     const phoneClip = ramp(p, phoneReveal - .012, phoneReveal) * (1 - ramp(p, phoneExitEnd, .858));
     const near = mix(closeClip, .18, Math.max(phoneClip, end));
@@ -578,14 +572,14 @@ export async function createScene(
     scene.environmentIntensity = mix(0.38, 0.16, darkInterior);
     warmth.intensity = 2.7 * darkInterior;
     warmth.visible = darkInterior > 0;
-    key.color.copy(studioKey).lerp(windowKey, windowLight);
-    if (windowLight > 0) {
-      key.position.x -= windowLight * 4.7;
-      key.position.z += windowLight * .7;
-      key.intensity = mix(key.intensity, 1.64, windowLight);
-      rim.color.lerp(windowBounce, windowLight);
-      rim.intensity = mix(rim.intensity, 1.30, windowLight);
-      fill.intensity = mix(fill.intensity, 1.03, windowLight);
+    key.color.copy(studioKey).lerp(phoneKey, phoneLight);
+    if (phoneLight > 0) {
+      key.position.x -= phoneLight * 3.8;
+      key.position.z += phoneLight * .7;
+      key.intensity = mix(key.intensity, 1.64, phoneLight);
+      rim.color.lerp(phoneBounce, phoneLight);
+      rim.intensity = mix(rim.intensity, 1.3, phoneLight);
+      fill.intensity = mix(fill.intensity, .85, phoneLight);
     }
     renderer.render(scene, camera);
     const activePart = budParts.find((part) => part.anchor === anchor);
@@ -603,7 +597,7 @@ export async function createScene(
       }
     }
     const drawingOpacity = ramp(p, budsExplodeStart - .006, budsExplodeStart + .006)
-      * (1 - ramp(p, .417, .435));
+      * (1 - ramp(p, .413, .434));
     const drawing = drawCompanion && drawingOpacity > .001 ? drawCompanion(camera, width, height) : undefined;
     return { marker, drawing, drawingOpacity };
   }
@@ -622,7 +616,7 @@ export async function createScene(
     async prepare() {
       render(coastEnd, 0, 0);
       await renderer.compileAsync(scene, camera);
-      preload(['neckband-studio', 'phone']);
+      preload(['product-studio', 'phone']);
     },
   };
 }

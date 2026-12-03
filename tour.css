@@ -255,13 +255,13 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
 .tour-stage[data-buds-exploded] .tour-copy-detail > p { max-width: 350px; }
 .tour-stage[data-buds-exploded] .tour-callout { color: #355468; }
 .tour-stage[data-buds-exploded] .tour-callout path { stroke-dasharray: 4 3; }
-.tour-stage[data-window-studio] {
-  --window-floor: color-mix(in srgb, #eeece5, #a4b5c5 calc(100% * var(--window-entry, 0)));
-  background: color-mix(in srgb, var(--window-floor), #171c23 calc(100% * var(--window-fade, 0)));
+.tour-stage[data-phone-studio] {
+  --studio-floor: color-mix(in srgb, #fcfcfb, #9cabb8 calc(100% * var(--studio-entry, 0)));
+  background: color-mix(in srgb, var(--studio-floor), #161b1f calc(100% * var(--studio-fade, 0)));
 }
-.tour-stage[data-window-studio][data-light] .tour-copy,
-.tour-stage[data-window-studio][data-light] .tour-copy > p { color: #172938; }
-.tour-stage[data-window-studio][data-light] .tour-controls { color: #162a3a; }
+.tour-stage[data-phone-studio][data-light] .tour-copy,
+.tour-stage[data-phone-studio][data-light] .tour-copy > p { color: #172938; }
+.tour-stage[data-phone-studio][data-light] .tour-controls { color: #162a3a; }
 
 @media (max-width: 620px) {
   .tour-bud-drawing,

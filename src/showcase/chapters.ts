@@ -2,10 +2,10 @@ export const coastEnd = .112;
 
 export const budsExplodeStart = .291;
 export const budsExplodeEnd = .41;
-export const windowStudioStart = .420;
-export const windowStudioFull = .470;
-export const windowStudioFadeStart = .613;
-export const windowStudioFadeEnd = .652;
+export const handoffStart = budsExplodeEnd;
+export const phoneLightFull = .483;
+export const phoneLightFadeStart = .613;
+export const phoneLightFadeEnd = .652;
 export const phoneReveal = .462;
 
 export const budParts = [
