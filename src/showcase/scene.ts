@@ -5,7 +5,8 @@ import {
   phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull, watchReveal,
 } from './chapters';
 import { shadeProductStudio } from './product-studio';
-import { acousticShellMaterial, findSurface, prepareEarbudDrawing } from './earbud-drawing';
+import { createCaseRift } from './case-rift';
+import { acousticShellMaterial, findSurface, prepareEarbudDrawing, prepareEarbudReveal } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const radians = T.MathUtils.degToRad;
@@ -33,9 +34,10 @@ const shots: Shot[] = [
   [.345, [-1.45, 3.44, 6.10], [-.70, 2.66, .89]],
   [.392, [-1.51, 3.42, 6.16], [-.79, 2.65, .90]],
   [handoffStart, [-1.38, 3.36, 6.12], [-.56, 2.59, .93]],
-  [.426, [-.78, 4.00, 7.03], [-.12, 1.95, .65]],
-  [.446, [1.32, 4.62, 8.60], [1.83, .91, .63]],
-  [phoneReveal, [2.63, 4.87, 8.48], [2.94, .64, .72]],
+  [.426, [-.69, 4.19, 7.08], [-.15, 1.64, .54]],
+  [.446, [.74, 4.72, 8.52], [.67, 1.28, .63]],
+  [phoneReveal, [1.02, 4.78, 8.52], [.87, 1.19, .69]],
+  [.476, [1.54, 4.87, 8.68], [1.40, 1.04, .74]],
   [.486, [4.25, 4.38, 7.15], [4.47, 1.08, .81]],
   [.515, [4.75, 4.03, 5.10], [phoneX, 1.58, .85]],
   [.573, [5.12, 3.94, 5.64], [phoneX, 1.80, .85]],
@@ -93,6 +95,7 @@ export async function createScene(
   onError: () => void,
 ) {
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.localClippingEnabled = true;
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.84;
@@ -170,7 +173,9 @@ export async function createScene(
     height = 1;
   let drawCompanion: ReturnType<typeof prepareEarbudDrawing> | undefined;
   let shellAnchor: T.Mesh | undefined;
-  const caseParts: T.Object3D[] = [];
+  let revealCompanion: ReturnType<typeof prepareEarbudReveal>;
+  const caseRig = new T.Group();
+  const floorClip = new T.Plane(new T.Vector3(0, 1, 0), .008);
   const bg = new T.Color(),
     ink = new T.Color('#161b1f'),
     paper = new T.Color('#eeece5');
@@ -211,6 +216,7 @@ export async function createScene(
   phoneContact.rotation.x = -Math.PI / 2;
   phoneContact.position.set(phoneX, -.003, .85);
   scene.add(phoneContact);
+  const updateCaseRift = createCaseRift(scene);
   const target = new T.Vector3(),
     eye = new T.Vector3(),
     v = new T.Vector3();
@@ -306,9 +312,28 @@ export async function createScene(
       }
     });
     if (id === 'buds') {
-      drawCompanion = prepareEarbudDrawing(nodes.get('EarbudR')!);
+      const right = nodes.get('EarbudR')!;
+      drawCompanion = prepareEarbudDrawing(right);
+      revealCompanion = prepareEarbudReveal(right);
       shellAnchor = findSurface(nodes.get('L_Body')!, acousticShellMaterial);
-      caseParts.push(nodes.get('Buds_surfaces')!, nodes.get('LidHinge')!);
+      const body = nodes.get('Buds_surfaces')!;
+      body.parent!.add(caseRig);
+      caseRig.add(body, nodes.get('LidHinge')!);
+      // The floor cuts away the part of the charging case still below the opening.
+      caseRig.traverse(object => {
+        if (!(object instanceof T.Mesh)) return;
+        const withFloor = (original: T.Material) => {
+          // Several moulded surfaces share materials with the earbuds.
+          const material = original.clone();
+          material.onBeforeCompile = original.onBeforeCompile;
+          material.clippingPlanes = [floorClip];
+          material.clipShadows = true;
+          return material;
+        };
+        object.material = Array.isArray(object.material)
+          ? object.material.map(withFloor)
+          : withFloor(object.material);
+      });
     }
     group.visible = false;
     models.set(id, group);
@@ -361,11 +386,12 @@ export async function createScene(
     buds.visible = p < caseExit || final > 0;
     if (!buds.visible) return;
     const lineup = final > 0;
-    const docking = p < .435 ? p : mix(.285, .230, ramp(p, .435, .462));
-    const release = lineup ? 0 : ramp(docking, .230, .278);
-    const open = lineup ? 0 : (0.7 * ramp(p, .183, .2) + .95 * ramp(p, .2, .231)) * (1 - ramp(p, .460, .478));
-    nodes.get('LidHinge')!.rotation.x = -open;
-    const unfold = lineup ? 0 : ramp(p, .269, .302) * (1 - ramp(p, .419, .444));
+    const open = (.7 * ramp(p, .183, .2) + .95 * ramp(p, .2, .231))
+      * (1 - ramp(p, .407, .424) + ramp(p, .439, .452)) + .43 * ramp(p, .447, .458);
+    const lidClose = ramp(p, .478, .491);
+    const launch = ramp(p, .425, .447);
+    const settle = ramp(p, .442, .455);
+    const jump = launch * (1 - settle);
     const showroom = ramp(p, .981, .998);
     buds.position.set(
       lineup ? phoneX - 1.5 + 6.9 * (1 - showroom) : 0,
@@ -374,38 +400,48 @@ export async function createScene(
     );
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
-    for (const part of caseParts) part.position.y = rests.get(part.name)!.pos.y - unfold * 4.55;
+    caseRig.position.set(
+      lineup ? 0 : -.14 * jump,
+      lineup ? 0 : -4.55 * ramp(p, .269, .302) * (1 - launch) + .93 * jump,
+      lineup ? 0 : .35 * jump,
+    );
+    caseRig.rotation.set(lineup ? 0 : .20 * jump, lineup ? 0 : -.54 * jump, lineup ? 0 : -.35 * jump);
+    nodes.get('LidHinge')!.rotation.x = lineup ? 0 : -open * (1 - lidClose);
     const left = nodes.get('EarbudL')!,
       right = nodes.get('EarbudR')!;
     for (const [ear, isLeft] of [
       [left, true],
       [right, false],
     ] as const) {
+      const dock = ramp(p, isLeft ? .442 : .449, isLeft ? .468 : .475);
+      const release = lineup ? 0 : ramp(p, .230, .278) * (1 - dock);
       const rest = rests.get(ear.name)!;
       ear.position.copy(rest.pos);
-      ear.position.x += release * (isLeft ? 0.09 : 0.53);
-      ear.position.y += release * (isLeft ? 2.15 : 1.63);
-      // Move out of the moulded pocket and past the lip before rising over the open lid.
-      const clearance = lineup ? 0 : 1.85 * ramp(docking, .231, .249) * (1 - ramp(docking, .261, .285));
-      ear.position.z += clearance + release * (isLeft ? 1.0 : .58);
+      const approach = Math.sin(Math.PI * dock);
+      ear.position.x += release * (isLeft ? .09 : .53) + approach * (isLeft ? -.45 : .58);
+      const avoidLid = lineup ? 0 : .18 * ramp(p, .432, .445) * (1 - ramp(p, .445, .456));
+      ear.position.y += release * (isLeft ? 2.15 : 1.63) + avoidLid;
+      // Each bud approaches from the front and seats into its original glTF pose.
+      const clearance = lineup ? 0 : 1.85 * ramp(p, .231, .249) * (1 - ramp(p, .261, .285));
+      ear.position.z += clearance + release * (isLeft ? 1.0 : .58) + approach * (isLeft ? 1.12 : 1.36);
       ear.rotation.copy(rest.rot);
       ear.scale.copy(rest.scale);
       ear.rotation.z = mix(rest.rot.z, isLeft ? 0.12 : -0.24, release);
-      ear.rotation.y = (isLeft ? mix(1.04, -.12, unfold) : -.51) * release;
-
+      const displayPose = ramp(p, .269, .302) * (1 - ramp(p, .419, .444));
+      ear.rotation.y += (isLeft ? mix(1.04, -.12, displayPose) : -.51) * release;
     }
     for (const part of budParts) {
       const from = 'moveFrom' in part ? part.moveFrom : part.start - .004;
       const travel = lineup ? 0 : ramp(p, from, part.stop) * (1 - ramp(p, handoffStart, .435));
       nodes.get(part.node)!.position.x = rests.get(part.node)!.pos.x + part.offset * travel;
     }
-    const drawing = !lineup && p >= budsExplodeStart && p < .478;
-    const drawingPose = lineup ? 0 : ramp(p, .281, .312) * (1 - ramp(p, .416, .438));
+    const drawingPose = lineup ? 0 : ramp(p, .281, .312) * (1 - ramp(p, .428, .451));
     right.position.x += drawingPose * (compact ? -.51 : .56);
     right.position.y -= drawingPose * (compact ? 1.37 : .06);
     right.rotation.y -= drawingPose * .34;
     right.scale.multiplyScalar(1 - drawingPose * (compact ? .17 : .03));
-    for (const part of right.children) part.visible = !drawing;
+    const solid = 1 - ramp(p, budsExplodeStart - .006, budsExplodeStart + .006) * (1 - ramp(p, .416, .441));
+    revealCompanion(solid);
     nodes.get('SmartDial')!.rotation.z = 0.62 * ramp(p, 0.145, 0.176) * (lineup ? 0 : 1);
   }
   function render(p: number, px: number, py: number, anchor?: string) {
@@ -426,6 +462,7 @@ export async function createScene(
       watch = models.get('watch');
     if (studio) studio.visible = sweepLight.value > .001;
     poseBuds(p, end, compact);
+    updateCaseRift(p);
     const rise = ramp(p, .474, .510);
     const lift = ramp(p, .555, .638);
     const depart = ramp(p, phoneExitStart, phoneExitEnd);
@@ -496,7 +533,7 @@ export async function createScene(
     // A continuous pale sweep replaces the graphite backdrop for the product photographs.
     floor.visible = end > 0;
     floor.material.color.copy(ink).lerp(paper, end);
-    contact.material.opacity = (1 - ramp(p, .27, .3)) + ramp(p, .433, .445) * (1 - ramp(p, .49, caseExit));
+    contact.material.opacity = (1 - ramp(p, .27, .3)) + ramp(p, .445, .461) * (1 - ramp(p, .49, caseExit));
     contact.visible = contact.material.opacity > .001;
     phoneContact.position.x = phoneX + phoneOffset;
     phoneContact.position.z = mix(.85, .58, rise);
@@ -518,18 +555,18 @@ export async function createScene(
       (shots.length - 1);
     cameraPath.getPoint(u, eye);
     focusPath.getPoint(u, target);
-    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, .421, .448));
+    const diagramMix = ramp(p, .279, .310) * (1 - ramp(p, .427, .456));
     // Keep portrait macro shots legible and fit the exploded row and inset drawing.
     let portraitLens = 1;
     if (compact) {
       // The laid-flat phone is wider than its later upright close-up.
       const phoneWidth = ramp(p, .435, .473) * (1 - ramp(p, .575, .627));
-      const twoDevices = ramp(p, .426, .445) * (1 - ramp(p, .457, .476));
+      const twoDevices = ramp(p, .452, .466) * (1 - ramp(p, .477, .490));
       const fit = Math.max(
         1,
         (.88 + .36 * diagramMix + .24 * phoneWidth + .4 * twoDevices) / camera.aspect,
       );
-      const handoffLens = ramp(p, .426, .446) * (1 - ramp(p, .465, .486));
+      const handoffLens = ramp(p, .448, .469) * (1 - ramp(p, .476, .491));
       portraitLens = 1 + .21 * handoffLens;
       const cameraHeight = eye.y;
       eye
@@ -614,7 +651,7 @@ export async function createScene(
       }
     }
     const drawingOpacity = ramp(p, budsExplodeStart - .006, budsExplodeStart + .006)
-      * (1 - ramp(p, .413, .434));
+      * (1 - ramp(p, .420, .444));
     const drawing = drawCompanion && drawingOpacity > .001 ? drawCompanion(camera, width, height) : undefined;
     return { marker, drawing, drawingOpacity };
   }

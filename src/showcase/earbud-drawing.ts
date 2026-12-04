@@ -20,6 +20,48 @@ function convexOutline(points: Projected[]) {
 
 export const acousticShellMaterial = 'Vermilion • polished acoustic enclosure';
 
+export function prepareEarbudReveal(earbud: T.Object3D) {
+  const coverage = { value: 1 };
+  const materials = new Map<T.Material, T.Material>();
+  const meshes: T.Mesh[] = [];
+
+  function withReveal(original: T.Material) {
+    const existing = materials.get(original);
+    if (existing) return existing;
+    const material = original.clone();
+    material.onBeforeCompile = shader => {
+      shader.uniforms.uBudCoverage = coverage;
+      shader.fragmentShader = 'uniform float uBudCoverage;\n' + shader.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        `#include <alphatest_fragment>
+         if (uBudCoverage < 1.) {
+           vec2 cell = floor(gl_FragCoord.xy / 3.);
+           float threshold = fract(52.9829189 * fract(dot(cell, vec2(.06711056, .00583715))));
+           if (threshold >= uBudCoverage) discard;
+         }`,
+      );
+    };
+    material.customProgramCacheKey = () => 'earbud-reveal';
+    materials.set(original, material);
+    return material;
+  }
+
+  earbud.traverse(object => {
+    if (object instanceof T.Mesh) {
+      object.material = Array.isArray(object.material)
+        ? object.material.map(withReveal)
+        : withReveal(object.material);
+      meshes.push(object);
+    }
+  });
+
+  return (solid: number) => {
+    coverage.value = solid;
+    earbud.visible = solid > .001;
+    for (const mesh of meshes) mesh.castShadow = solid >= .999;
+  };
+}
+
 export function findSurface(root: T.Object3D, material: string) {
   let mesh: T.Mesh | undefined;
   root.traverse((object) => {
