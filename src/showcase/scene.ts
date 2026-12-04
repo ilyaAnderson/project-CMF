@@ -6,6 +6,7 @@ import {
 } from './chapters';
 import { shadeProductStudio } from './product-studio';
 import { createCaseRift } from './case-rift';
+import { createWatchAperture, watchExitEnd, watchExitStart } from './watch-aperture';
 import { acousticShellMaterial, findSurface, prepareEarbudDrawing, prepareEarbudReveal } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -18,6 +19,9 @@ const boardEntry = .785;
 const closeClip = .018;
 const phoneX = 4.8;
 const caseExit = .573;
+const watchX = phoneX;
+const watchY = 2.15;
+const watchZ = 12;
 type Point = [number, number, number];
 type Shot = [number, Point, Point];
 
@@ -51,8 +55,10 @@ const shots: Shot[] = [
   [0.837, [4.89, 2.34, 10.32], [phoneX, 1.93, 8.75]],
   [0.867, [5.02, 2.5, 10.8], [4.73, 1.76, 9.86]],
   [0.891, [5.07, 2.43, 11.38], [4.92, 1.8, 10.42]],
-  [watchReveal, [4.90, 2.39, 13.95], [phoneX, 2.16, 11.9]],
-  [0.931, [5.44, 2.47, 14.23], [phoneX, 2.15, 12]],
+  [.897, [4.84, 2.17, 11.70], [watchX, 2.10, 10.65]],
+  [.904, [4.83, 2.18, 12.64], [watchX, watchY, 11.08]],
+  [watchReveal, [4.90, 2.39, 14.47], [watchX, 2.16, 11.9]],
+  [0.931, [5.44, 2.47, 14.82], [watchX, 2.15, 12]],
   [0.951, [6.42, 2.93, 16.28], [phoneX, 2.12, 11.55]],
   [0.974, [6.00, 2.89, 15.77], [phoneX, 2.12, 11.66]],
   [1, [5.34, 3.1, 20.64], [5.34, 1.66, 11.5]],
@@ -218,6 +224,7 @@ export async function createScene(
   phoneContact.position.set(phoneX, -.003, .85);
   scene.add(phoneContact);
   const updateCaseRift = createCaseRift(scene, riftOpening);
+  const watchAperture = createWatchAperture(scene, new T.Vector3(watchX, watchY, watchZ));
   const target = new T.Vector3(),
     eye = new T.Vector3(),
     v = new T.Vector3();
@@ -312,6 +319,7 @@ export async function createScene(
         }
       }
     });
+    if (id === 'watch') watchAperture.shade(group);
     if (id === 'buds') {
       const right = nodes.get('EarbudR')!;
       drawCompanion = prepareEarbudDrawing(right);
@@ -511,16 +519,19 @@ export async function createScene(
       }
     }
     if (inside) {
-      inside.visible = p >= phoneExitStart && p < watchReveal;
-      inside.position.set(phoneX, 1.74, 9.96);
+      const fitWatch = ramp(p, .893, .909);
+      inside.visible = p >= phoneExitStart && p < .929;
+      inside.position.set(watchX, mix(1.74, 1.96, fitWatch), mix(9.96, 11.10, fitWatch));
+      inside.scale.setScalar(mix(1, .36, fitWatch));
     }
+    watchAperture.update(p);
     if (watch) {
-      watch.visible = p >= watchReveal;
-      watch.position.set(phoneX + 1.23 * end, mix(2.15, 1.28, end), 12);
+      watch.visible = p >= watchExitStart;
+      watch.position.set(watchX + 1.23 * end, mix(watchY, 1.28, end), watchZ);
       watch.rotation.set(
-        -0.05 * ramp(p, 0.917, 0.951),
-        -0.12 * ramp(p, 0.915, 0.951),
-        -0.12 * ramp(p, 0.924, 0.95),
+        -0.05 * ramp(p, .929, .951),
+        -0.12 * ramp(p, .929, .951),
+        -0.12 * ramp(p, .929, .950),
       );
       watch.scale.setScalar(mix(1, 0.82, end));
       const hand = nodes.get('MinuteHand');
@@ -538,7 +549,8 @@ export async function createScene(
       p < handoffStart ? ['buds']
         : p < phoneLightFadeEnd ? ['product-studio', 'phone']
         : p < boardEntry ? ['phone']
-        : p < watchReveal ? ['watch-interior']
+        : p < watchExitStart ? ['watch-interior']
+        : p < watchExitEnd ? ['watch-interior', 'watch']
         : end > 0 ? ['watch', 'buds', 'phone'] : ['watch'];
     if (required.some(asset => failedAssets.has(asset))) {
       onError();
@@ -581,12 +593,14 @@ export async function createScene(
         1,
         (.88 + .36 * diagramMix + .24 * phoneWidth + .4 * twoDevices) / camera.aspect,
       );
+      const threadWatch = ramp(p, .887, .896) * (1 - ramp(p, .914, .938));
+      const fittedDistance = mix(fit, 1, threadWatch);
       const handoffLens = ramp(p, .448, .469) * (1 - ramp(p, .476, .491));
       portraitLens = 1 + .21 * handoffLens;
       const cameraHeight = eye.y;
       eye
         .sub(target)
-        .multiplyScalar(mix(fit, Math.max(fit, 1.18 / camera.aspect), end) / portraitLens)
+        .multiplyScalar(mix(fittedDistance, Math.max(fit, 1.18 / camera.aspect), end) / portraitLens)
         .add(target);
       // Widen the portrait framing without lifting the camera through the metal enclosure.
       const insideFraming = ramp(p, phoneExitStart, boardEntry) * (1 - ramp(p, .887, .905));
@@ -633,7 +647,7 @@ export async function createScene(
     key.shadow.intensity = mix(1 - .72 * productLight, .38, end);
     rim.target.position.copy(target);
     rim.position.copy(target).add(v.set(3.2, 2.5, -4));
-    const darkInterior = ramp(p, 0.782, 0.813) * (1 - ramp(p, 0.897, 0.912));
+    const darkInterior = ramp(p, .782, .813) * (1 - ramp(p, .899, .919));
     key.intensity = mix(2.24 - .46 * productLight, 0.46, darkInterior);
     rim.color.set(0xff8d62).lerp(neutralRim, productLight);
     rim.intensity = 2.65 - productLight * 1.53;

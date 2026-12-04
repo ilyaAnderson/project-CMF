@@ -84,7 +84,6 @@ html:has(.site-dialog[open]), html.tour-loading-open { overflow: hidden; }
   background: linear-gradient(90deg, #111516 0%, rgb(17 21 22 / .83) 15%, transparent 60%),
     linear-gradient(0deg, #111516 0%, transparent 32%);
 }
-.tour-watch-cut { position: absolute; inset: 0; background: #161b1f; opacity: var(--watch-cut, 0); pointer-events: none; }
 .tour-live .tour-shade {
   opacity: calc(1 - .95 * var(--coast-wash, 0));
   background: linear-gradient(90deg, rgb(17 21 22 / .66) 0%, transparent 50%),

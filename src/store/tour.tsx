@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import {
   beats, budParts, budsExplodeEnd, budsExplodeStart, chapters, coastEnd, steppedIndex,
-  collectionReveal, handoffStart, phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull, watchReveal,
+  collectionReveal, handoffStart, phoneLightFadeEnd, phoneLightFadeStart, phoneLightFull,
 } from '../showcase/chapters';
 import { coastFrames, coastPortraitQuery } from './coast-frames';
 import { assembleCaption, CaptionTitle, scatterCaption } from './tour-caption';
@@ -280,8 +280,6 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         pin.toggleAttribute('data-phone-studio', phoneStudio);
         pin.toggleAttribute('data-light', budsStudio || lightControls || progress >= collectionReveal);
         pin.toggleAttribute('data-glyph-macro', progress >= .722 && progress < .76);
-        const watchCut = Math.min(clamp((progress - .901) / (watchReveal - .901)), clamp((.924 - progress) / (.924 - watchReveal)));
-        pin.style.setProperty('--watch-cut', String(watchCut * watchCut * (3 - 2 * watchCut)));
         if (phoneStudio) {
           pin.style.setProperty('--studio-entry', String(clamp((progress - handoffStart) / (phoneLightFull - handoffStart))));
           pin.style.setProperty('--studio-fade', String(clamp((progress - phoneLightFadeStart) / (phoneLightFadeEnd - phoneLightFadeStart))));
@@ -438,7 +436,6 @@ export function Tour({ ref, paused, onCollection }: { ref: Ref<TourHandle>; paus
         </svg>
       </>}
       <div className="tour-shade" />
-      {mode === 'live' && <div className="tour-watch-cut" aria-hidden="true" />}
       {mode === 'live' && <div ref={captionExit} className="tour-caption-exit" aria-hidden="true" inert />}
       {beat.title && <div key={beatIndex} ref={copy} data-beat={beatIndex} className={`tour-copy${mode === 'live' && beatIndex > 0 ? ' tour-copy-detail' : ''}${beatIndex === beats.length - 1 ? ' tour-copy-final' : ''}`}>
         {beatIndex === 0 && <p className="eyebrow">3D-обзор</p>}
