@@ -34,8 +34,8 @@ const shots: Shot[] = [
   [.345, [-1.45, 3.44, 6.10], [-.70, 2.66, .89]],
   [.392, [-1.51, 3.42, 6.16], [-.79, 2.65, .90]],
   [handoffStart, [-1.38, 3.36, 6.12], [-.56, 2.59, .93]],
-  [.426, [-.69, 4.19, 7.08], [-.15, 1.64, .54]],
-  [.446, [.74, 4.72, 8.52], [.67, 1.28, .63]],
+  [.426, [-.69, 4.70, 7.08], [-.15, 1.54, .54]],
+  [.446, [.74, 5.06, 8.52], [.67, 1.28, .63]],
   [phoneReveal, [1.02, 4.78, 8.52], [.87, 1.19, .69]],
   [.476, [1.54, 4.87, 8.68], [1.40, 1.04, .74]],
   [.486, [4.25, 4.38, 7.15], [4.47, 1.08, .81]],
@@ -161,6 +161,7 @@ export async function createScene(
   const phoneBounce = new T.Color(0xdceafb);
   const phoneBackdrop = new T.Color('#9cabb8');
   const sweepLight = { value: 0 };
+  const riftOpening = { value: 0 };
   const studioKey = new T.Color(0xfff0de);
   const models = new Map<Asset, T.Group>();
   const nodes = new Map<string, T.Object3D>();
@@ -216,7 +217,7 @@ export async function createScene(
   phoneContact.rotation.x = -Math.PI / 2;
   phoneContact.position.set(phoneX, -.003, .85);
   scene.add(phoneContact);
-  const updateCaseRift = createCaseRift(scene);
+  const updateCaseRift = createCaseRift(scene, riftOpening);
   const target = new T.Vector3(),
     eye = new T.Vector3(),
     v = new T.Vector3();
@@ -283,7 +284,7 @@ export async function createScene(
           }
         }
         if (id === 'product-studio' && object.material instanceof T.MeshStandardMaterial) {
-          shadeProductStudio(object.material, sweepLight, bg);
+          shadeProductStudio(object.material, sweepLight, bg, riftOpening);
         }
         if (
           ['FaceActivity', 'FacePulse'].includes(object.name) &&
@@ -319,13 +320,24 @@ export async function createScene(
       const body = nodes.get('Buds_surfaces')!;
       body.parent!.add(caseRig);
       caseRig.add(body, nodes.get('LidHinge')!);
-      // The floor cuts away the part of the charging case still below the opening.
+      // Outside the rift shot, keep the case hidden below the sweep during the teardown.
       caseRig.traverse(object => {
         if (!(object instanceof T.Mesh)) return;
         const withFloor = (original: T.Material) => {
           // Several moulded surfaces share materials with the earbuds.
           const material = original.clone();
-          material.onBeforeCompile = original.onBeforeCompile;
+          material.onBeforeCompile = (shader, renderer) => {
+            original.onBeforeCompile.call(material, shader, renderer);
+            shader.vertexShader = 'varying float vCaseHeight;\n' + shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              '#include <begin_vertex>\nvCaseHeight = (modelMatrix * vec4(position,1.)).y;',
+            );
+            shader.fragmentShader = 'varying float vCaseHeight;\n' + shader.fragmentShader.replace(
+              '#include <opaque_fragment>',
+              'outgoingLight *= mix(.035, 1., smoothstep(-1.68, .15, vCaseHeight));\n#include <opaque_fragment>',
+            );
+          };
+          material.customProgramCacheKey = () => `case-depth:${original.customProgramCacheKey()}`;
           material.clippingPlanes = [floorClip];
           material.clipShadows = true;
           return material;
@@ -406,6 +418,8 @@ export async function createScene(
       lineup ? 0 : .35 * jump,
     );
     caseRig.rotation.set(lineup ? 0 : .20 * jump, lineup ? 0 : -.54 * jump, lineup ? 0 : -.35 * jump);
+    const squeeze = lineup ? 0 : ramp(p, .424, .435) * (1 - ramp(p, .440, .452));
+    caseRig.scale.set(1 - .30 * squeeze, 1 - .16 * squeeze, 1 - .33 * squeeze);
     nodes.get('LidHinge')!.rotation.x = lineup ? 0 : -open * (1 - lidClose);
     const left = nodes.get('EarbudL')!,
       right = nodes.get('EarbudR')!;
@@ -460,9 +474,10 @@ export async function createScene(
     const phone = models.get('phone'),
       inside = models.get('watch-interior'),
       watch = models.get('watch');
-    if (studio) studio.visible = sweepLight.value > .001;
-    poseBuds(p, end, compact);
     updateCaseRift(p);
+    floorClip.constant = riftOpening.value > .008 ? 4.9 : .008;
+    if (studio) studio.visible = sweepLight.value > .001 || riftOpening.value > .008;
+    poseBuds(p, end, compact);
     const rise = ramp(p, .474, .510);
     const lift = ramp(p, .555, .638);
     const depart = ramp(p, phoneExitStart, phoneExitEnd);

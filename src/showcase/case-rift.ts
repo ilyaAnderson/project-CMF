@@ -1,47 +1,87 @@
 import * as T from 'three';
 
 const ease = T.MathUtils.smoothstep;
+const radiusX = 1.72;
+const radiusZ = 1.17;
+const centerZ = .04;
+const floorY = -.014;
 
-export function createCaseRift(scene: T.Scene) {
-  const opening = { value: 0 };
-  const opacity = { value: 0 };
-  const cut = new T.Mesh(
-    new T.PlaneGeometry(3.9, 2.55),
+function apertureGeometry() {
+  const sections = 120;
+  const profile = [
+    [1.035, floorY + .007], [1, floorY], [.96, -.055], [.89, -.17],
+    [.80, -.43], [.71, -.78], [.59, -1.34], [.44, -2.24], [.30, -3.72], [0, -4.92],
+  ];
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const [radius, y] of profile) {
+    for (let i = 0; i <= sections; i++) {
+      const angle = 2 * Math.PI * i / sections;
+      const roughness = 1 + .046 * Math.sin(angle * 7) + .022 * Math.sin(angle * 13 + .65);
+      positions.push(radiusX * radius * roughness * Math.cos(angle), y, radiusZ * radius * roughness * Math.sin(angle));
+      uvs.push(i / sections, (floorY - y) / 4.92);
+    }
+  }
+  for (let ring = 0; ring < profile.length - 1; ring++) {
+    for (let i = 0; i < sections; i++) {
+      const a = ring * (sections + 1) + i;
+      const b = a + sections + 1;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+export function cutStudioAperture(shader: T.WebGLProgramParametersWithUniforms, opening: { value: number }) {
+  shader.uniforms.uRiftOpening = opening;
+  shader.fragmentShader = 'uniform float uRiftOpening;\n' + shader.fragmentShader.replace(
+    '#include <clipping_planes_fragment>',
+    `#include <clipping_planes_fragment>
+     if (uRiftOpening > .008 && abs(vSweepPosition.y - ${floorY}) < .02) {
+       vec2 point = (vSweepPosition.xz - vec2(0., ${centerZ})) / vec2(${radiusX}, ${radiusZ});
+       float angle = atan(point.y, point.x);
+       float rim = 1. + .046 * sin(angle * 7.) + .022 * sin(angle * 13. + .65);
+       if (length(point) < rim * uRiftOpening) discard;
+     }`,
+  );
+}
+
+export function createCaseRift(scene: T.Scene, opening: { value: number }) {
+  const cavity = new T.Mesh(
+    apertureGeometry(),
     new T.ShaderMaterial({
-      uniforms: { opening, opacity },
-      transparent: true,
-      depthWrite: false,
+      side: T.DoubleSide,
       vertexShader: `
-        varying vec2 vRift;
+        varying vec2 vInside;
         void main() {
-          vRift = uv - .5;
+          vInside = uv;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
         }
       `,
       fragmentShader: `
-        varying vec2 vRift;
-        uniform float opening;
-        uniform float opacity;
+        varying vec2 vInside;
         void main() {
-          vec2 cell = floor(vRift * vec2(47.,31.));
-          vec2 pixel = (cell + .5) / vec2(47.,31.);
-          float seam = pixel.y + .09 * pixel.x + .028 * sin(pixel.x * 17.);
-          float jagged = .92 + .16 * fract(sin(dot(cell, vec2(13.1,74.9))) * 13758.54);
-          float rim = abs(pixel.x) / (.43 * opening) + pow(abs(seam) / (.32 * opening), 1.45);
-          rim *= jagged;
-          if (rim > 1.13) discard;
-          float edge = smoothstep(.72, 1.04, rim);
-          vec3 cavity = mix(vec3(.016,.023,.032), vec3(.064,.087,.11), smoothstep(-.30,.29,seam));
-          vec3 hotEdge = mix(vec3(.22,.31,.39), vec3(.70,.205,.075), step(0.,seam));
-          gl_FragColor = vec4(mix(cavity, hotEdge, edge * .86), opacity * (1. - smoothstep(1.02,1.13,rim)));
+          float depth = max(0., vInside.y);
+          float angle = vInside.x * 6.2831853;
+          float falloff = exp(-12. * depth);
+          float terraces = .64 + .36 * cos(82. * sqrt(depth + .002) + 3. * sin(angle * 3. - depth * 14.));
+          float twist = .60 + .40 * sin(angle * 5. + depth * 39.);
+          vec3 wall = vec3(.046,.070,.103) * falloff * terraces * twist;
+          float bevel = exp(-210. * depth) * (.58 + .42 * cos(angle - 1.3));
+          float ember = exp(-46. * depth) * pow(.5 + .5 * sin(angle - .15), 6.);
+          gl_FragColor = vec4(vec3(.002,.003,.006) + wall + bevel * vec3(.10,.15,.19) + ember * vec3(.27,.073,.028), 1.);
           #include <colorspace_fragment>
         }
       `,
     }),
   );
-  cut.rotation.x = -Math.PI / 2;
-  cut.position.set(0, -.007, .04);
-  scene.add(cut);
+  cavity.position.z = centerZ;
+  scene.add(cavity);
 
   const tiles = Array.from({ length: 64 }, (_, i) => {
     const side = i % 2 ? 1 : -1;
@@ -61,9 +101,9 @@ export function createCaseRift(scene: T.Scene) {
   const tile = new T.Object3D();
 
   return (progress: number) => {
-    opening.value = ease(progress, .416, .438) * (1 - ease(progress, .450, .468));
-    opacity.value = ease(progress, .416, .427) * (1 - ease(progress, .454, .470));
-    cut.visible = opening.value > .005;
+    opening.value = ease(progress, .415, .435) * (1 - ease(progress, .450, .469));
+    cavity.visible = opening.value > .008;
+    cavity.scale.set(opening.value, 1, opening.value);
     const time = T.MathUtils.clamp((progress - .417) / .053, 0, 1);
     fragments.visible = time > 0 && time < 1;
     if (!fragments.visible) return;
@@ -72,7 +112,8 @@ export function createCaseRift(scene: T.Scene) {
       const distance = 1 - (1 - age) ** 2;
       const lift = Math.sin(Math.PI * age) * height;
       const scatter = ease(age, 0, .13) * (1 - ease(age, .64, .99));
-      tile.position.set(x * (.53 + .77 * distance), .017 + lift, side * (.08 + spread * distance) + .04);
+      const spin = side * age * .44;
+      tile.position.set(x * (.53 + .77 * distance) + spin, .017 + lift, side * (.08 + spread * distance) + centerZ);
       tile.rotation.set(side * age * 1.4, x + age * 2.0, age * x);
       tile.scale.setScalar(size * scatter);
       tile.updateMatrix();

@@ -1,9 +1,11 @@
 import type * as T from 'three';
+import { cutStudioAperture } from './case-rift';
 
 export function shadeProductStudio(
   material: T.MeshStandardMaterial,
   light: { value: number },
   backdrop: T.Color,
+  opening: { value: number },
 ) {
   material.fog = false;
   material.onBeforeCompile = shader => {
@@ -34,5 +36,6 @@ export function shadeProductStudio(
       vec3 base = linearToOutputTexel(vec4(uSweepBackdrop, 1.)).rgb;
       gl_FragColor.rgb = mix(base, gl_FragColor.rgb, uSweepLight);
     `);
+    cutStudioAperture(shader, opening);
   };
 }
