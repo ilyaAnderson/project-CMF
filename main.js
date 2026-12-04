@@ -6,7 +6,6 @@ const playback = document.querySelector(".slider-playback");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const slideDuration = 6500;
 let activeSlide = 0;
-let carouselTimer;
 let progressFrame;
 let touchStart;
 let remaining = slideDuration;
@@ -16,24 +15,38 @@ let userPaused = false;
 
 function selectSlide(index) {
   stopCarousel();
+  indicators[activeSlide].style.removeProperty("--slide-fill");
   remaining = slideDuration;
   activeSlide = (index + slides.length) % slides.length;
   track.style.transform = `translateX(-${activeSlide * 100}%)`;
   slides.forEach((slide, position) => { slide.inert = position !== activeSlide; });
   indicators.forEach((indicator, position) => {
-    indicator.classList.remove("is-active");
     indicator.setAttribute("aria-pressed", String(position === activeSlide));
   });
-  cancelAnimationFrame(progressFrame);
-  progressFrame = requestAnimationFrame(() => indicators[activeSlide].classList.add("is-active"));
   updateCarousel();
 }
 
 function stopCarousel() {
-  if (carouselTimer === undefined) return;
-  clearTimeout(carouselTimer);
-  carouselTimer = undefined;
+  if (progressFrame === undefined) return;
+  cancelAnimationFrame(progressFrame);
+  progressFrame = undefined;
   remaining = Math.max(0, remaining - (performance.now() - startedAt));
+  showProgress(remaining);
+}
+
+function showProgress(timeLeft) {
+  indicators[activeSlide].style.setProperty("--slide-fill", 1 - timeLeft / slideDuration);
+}
+
+function advanceCarousel() {
+  const timeLeft = remaining - (performance.now() - startedAt);
+  if (timeLeft <= 0) {
+    progressFrame = undefined;
+    selectSlide(activeSlide + 1);
+    return;
+  }
+  showProgress(timeLeft);
+  progressFrame = requestAnimationFrame(advanceCarousel);
 }
 
 function updateCarousel() {
@@ -44,12 +57,9 @@ function updateCarousel() {
     stopCarousel();
     return;
   }
-  if (carouselTimer !== undefined) return;
+  if (progressFrame !== undefined) return;
   startedAt = performance.now();
-  carouselTimer = setTimeout(() => {
-    carouselTimer = undefined;
-    selectSlide(activeSlide + 1);
-  }, remaining);
+  progressFrame = requestAnimationFrame(advanceCarousel);
 }
 
 document.querySelector(".slider-previous").addEventListener("click", () => selectSlide(activeSlide - 1));
