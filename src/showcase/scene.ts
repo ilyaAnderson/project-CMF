@@ -7,6 +7,7 @@ import {
 import { shadeProductStudio } from './product-studio';
 import { createCaseRift } from './case-rift';
 import { createWatchAperture, watchExitEnd, watchExitStart } from './watch-aperture';
+import { poseEarbud } from './earbud-flight';
 import { acousticShellMaterial, findSurface, prepareEarbudDrawing, prepareEarbudReveal } from './earbud-drawing';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -22,6 +23,8 @@ const caseExit = .573;
 const watchX = phoneX;
 const watchY = 2.15;
 const watchZ = 12;
+// In the final shot the phone travels behind the watch's strap and the case.
+const lineupPhoneZ = watchZ - 1.98;
 type Point = [number, number, number];
 type Shot = [number, Point, Point];
 
@@ -33,7 +36,8 @@ const shots: Shot[] = [
   [0.182, [0.33, 1.68, 4.4], [0, 1.16, 0.06]],
   [0.205, [-0.25, 1.48, 5.35], [0, 1.20, 0]],
   [0.23, [-0.08, 1.94, 5.40], [0, 1.28, 0.14]],
-  [0.266, [.53, 2.87, 5.87], [0, 2.26, 0.56]],
+  [.243, [-.11, 1.94, 6.45], [0, 1.12, .43]],
+  [0.266, [.53, 2.87, 6.12], [0, 2.26, 0.56]],
   [.294, [-.78, 3.40, 5.80], [-.51, 2.71, .86]],
   [.345, [-1.45, 3.44, 6.10], [-.70, 2.66, .89]],
   [.392, [-1.51, 3.42, 6.16], [-.79, 2.65, .90]],
@@ -41,8 +45,8 @@ const shots: Shot[] = [
   [.426, [-.69, 4.70, 7.08], [-.15, 1.54, .54]],
   [.446, [.74, 5.06, 8.52], [.67, 1.28, .63]],
   [phoneReveal, [1.02, 4.78, 8.52], [.87, 1.19, .69]],
-  [.476, [1.54, 4.87, 8.68], [1.40, 1.04, .74]],
-  [.486, [4.25, 4.38, 7.15], [4.47, 1.08, .81]],
+  [.484, [1.54, 4.87, 8.68], [1.40, 1.04, .74]],
+  [.501, [4.25, 4.38, 7.15], [4.47, 1.08, .81]],
   [.515, [4.75, 4.03, 5.10], [phoneX, 1.58, .85]],
   [.573, [5.12, 3.94, 5.64], [phoneX, 1.80, .85]],
   [0.64, [5.30, 2.45, 7], [phoneX, 2.1, 0.85]],
@@ -408,15 +412,15 @@ export async function createScene(
     const lineup = final > 0;
     const open = (.7 * ramp(p, .183, .2) + .95 * ramp(p, .2, .231))
       * (1 - ramp(p, .407, .424) + ramp(p, .439, .452)) + .43 * ramp(p, .447, .458);
-    const lidClose = ramp(p, .478, .491);
+    const lidClose = ramp(p, .486, .502);
     const launch = ramp(p, .425, .447);
     const settle = ramp(p, .442, .455);
     const jump = launch * (1 - settle);
     const showroom = ramp(p, .981, .998);
     buds.position.set(
-      lineup ? phoneX - 1.5 + 6.9 * (1 - showroom) : 0,
+      lineup ? phoneX - 1.5 - 6.9 * (1 - showroom) : 0,
       lineup ? .04 : 0,
-      lineup ? mix(12.9, 11.8, showroom) : 0,
+      lineup ? 11.8 : 0,
     );
     buds.rotation.y = lineup ? 0.18 : 0;
     buds.scale.setScalar(lineup ? 0.62 : 1);
@@ -431,27 +435,8 @@ export async function createScene(
     nodes.get('LidHinge')!.rotation.x = lineup ? 0 : -open * (1 - lidClose);
     const left = nodes.get('EarbudL')!,
       right = nodes.get('EarbudR')!;
-    for (const [ear, isLeft] of [
-      [left, true],
-      [right, false],
-    ] as const) {
-      const dock = ramp(p, isLeft ? .442 : .449, isLeft ? .468 : .475);
-      const release = lineup ? 0 : ramp(p, .230, .278) * (1 - dock);
-      const rest = rests.get(ear.name)!;
-      ear.position.copy(rest.pos);
-      const approach = Math.sin(Math.PI * dock);
-      ear.position.x += release * (isLeft ? .09 : .53) + approach * (isLeft ? -.45 : .58);
-      const avoidLid = lineup ? 0 : .18 * ramp(p, .432, .445) * (1 - ramp(p, .445, .456));
-      ear.position.y += release * (isLeft ? 2.15 : 1.63) + avoidLid;
-      // Each bud approaches from the front and seats into its original glTF pose.
-      const clearance = lineup ? 0 : 1.85 * ramp(p, .231, .249) * (1 - ramp(p, .261, .285));
-      ear.position.z += clearance + release * (isLeft ? 1.0 : .58) + approach * (isLeft ? 1.12 : 1.36);
-      ear.rotation.copy(rest.rot);
-      ear.scale.copy(rest.scale);
-      ear.rotation.z = mix(rest.rot.z, isLeft ? 0.12 : -0.24, release);
-      const displayPose = ramp(p, .269, .302) * (1 - ramp(p, .419, .444));
-      ear.rotation.y += (isLeft ? mix(1.04, -.12, displayPose) : -.51) * release;
-    }
+    poseEarbud(left, rests.get(left.name)!, p, true, lineup);
+    poseEarbud(right, rests.get(right.name)!, p, false, lineup);
     for (const part of budParts) {
       const from = 'moveFrom' in part ? part.moveFrom : part.start - .004;
       const travel = lineup ? 0 : ramp(p, from, part.stop) * (1 - ramp(p, handoffStart, .435));
@@ -499,7 +484,7 @@ export async function createScene(
       phone.position.set(
         end ? phoneX - .38 + 8.6 * (1 - showroom) : phoneX + phoneOffset,
         end ? 1.69 : mix(.116, mix(1.55, 2.14, lift), rise) - depart * .55,
-        end ? mix(8.9, 11.45, showroom) : .85 - depart * .32,
+        end ? lineupPhoneZ : .85 - depart * .32,
       );
       phone.rotation.order = 'YXZ';
       phone.rotation.set(
@@ -589,9 +574,11 @@ export async function createScene(
       // The laid-flat phone is wider than its later upright close-up.
       const phoneWidth = ramp(p, .435, .473) * (1 - ramp(p, .575, .627));
       const twoDevices = ramp(p, .452, .466) * (1 - ramp(p, .477, .490));
+      const budFlight = ramp(p, .256, .273) * (1 - ramp(p, .28, .294))
+        + ramp(p, .424, .440) * (1 - ramp(p, .453, .465));
       const fit = Math.max(
         1,
-        (.88 + .36 * diagramMix + .24 * phoneWidth + .4 * twoDevices) / camera.aspect,
+        (.88 + .36 * diagramMix + .24 * phoneWidth + .4 * twoDevices + .19 * budFlight) / camera.aspect,
       );
       const threadWatch = ramp(p, .887, .896) * (1 - ramp(p, .914, .938));
       const fittedDistance = mix(fit, 1, threadWatch);
