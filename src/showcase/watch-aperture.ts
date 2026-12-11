@@ -6,26 +6,11 @@ const radiusY = .57;
 const faceZ = .219;
 const pixelSize = .032;
 
-export const watchExitStart = .892;
-export const watchExitEnd = .932;
+const watchExitStart = .892;
+const watchExitEnd = .932;
 
 export function createWatchAperture(scene: T.Scene, center: T.Vector3) {
   const opening = { value: 0 };
-  const clearance = { value: 0 };
-  const material = new T.MeshBasicMaterial({ color: 0x10171f, side: T.DoubleSide, toneMapped: false });
-  const rim = new T.Mesh(new T.LatheGeometry([
-    new T.Vector2(.83, -.17),
-    new T.Vector2(.855, -.075),
-    new T.Vector2(.89, -.023),
-    new T.Vector2(.96, -.005),
-    new T.Vector2(1.015, 0),
-  ], 64), material);
-  rim.position.copy(center);
-  rim.position.z += faceZ - .013;
-  rim.rotation.x = Math.PI / 2;
-  rim.visible = false;
-  scene.add(rim);
-
   const pixels = Array.from({ length: 72 }, (_, index) => {
     const seed = (step: number) => ((index * step + 11) % 79) / 79;
     return {
@@ -56,12 +41,17 @@ export function createWatchAperture(scene: T.Scene, center: T.Vector3) {
       }
     });
     for (const material of materials) {
+      // Only the cover stack breaks into pixels. The board and machined frame stay solid.
+      if (
+        material.name !== 'Smoked glass edge' &&
+        material.name !== 'Watch hand ink' &&
+        !material.name.startsWith('AMOLED / ')
+      ) continue;
       const compile = material.onBeforeCompile;
       const programKey = material.customProgramCacheKey();
       material.onBeforeCompile = function (shader, renderer) {
         compile.call(this, shader, renderer);
         shader.uniforms.uWatchAperture = opening;
-        shader.uniforms.uWatchClearance = clearance;
         shader.uniforms.uWatchCenter = { value: center };
         shader.vertexShader = 'varying vec3 vWatchPosition;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>',
@@ -71,27 +61,14 @@ export function createWatchAperture(scene: T.Scene, center: T.Vector3) {
           varying vec3 vWatchPosition;
           uniform vec3 uWatchCenter;
           uniform float uWatchAperture;
-          uniform float uWatchClearance;
         ` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
           #include <clipping_planes_fragment>
-          if (max(uWatchAperture, uWatchClearance) > .002) {
-            vec3 watchPoint = vWatchPosition - uWatchCenter;
-            float opening = uWatchAperture;
-            vec2 pointOnFace = watchPoint.xy;
-            if (watchPoint.z < -.10) {
-              vec3 viewPoint = cameraPosition - uWatchCenter;
-              if (viewPoint.z > ${faceZ + .015}) {
-                // Align the opening through the back layers with the viewer's ray.
-                pointOnFace = mix(watchPoint.xy, viewPoint.xy, (${faceZ} - watchPoint.z) / (viewPoint.z - watchPoint.z));
-                opening *= 1.08;
-              } else {
-                opening = max(opening, uWatchClearance);
-              }
-            }
-            vec2 tile = floor(pointOnFace / ${pixelSize});
+          vec3 watchPoint = vWatchPosition - uWatchCenter;
+          if (uWatchAperture > .002 && watchPoint.z > .16) {
+            vec2 tile = floor(watchPoint.xy / ${pixelSize});
             vec2 point = (tile + .5) * ${pixelSize} / vec2(${radiusX}, ${radiusY});
             float edge = fract(sin(dot(tile, vec2(12.9898,78.233))) * 43758.5453) * .09;
-            if (length(point) + edge < opening) discard;
+            if (length(point) + edge < uWatchAperture) discard;
           }
         `);
       };
@@ -100,10 +77,11 @@ export function createWatchAperture(scene: T.Scene, center: T.Vector3) {
   }
 
   function update(progress: number) {
-    opening.value = ease(progress, .894, .904) * (1 - ease(progress, .913, .929));
-    clearance.value = 1.67 * ease(progress, .888, watchExitStart) * (1 - ease(progress, .915, .929));
-    rim.visible = opening.value > .12;
-    rim.scale.set(radiusX * opening.value, opening.value, radiusY * opening.value);
+    // The approach is an open-face view. Once the eye is beneath the glass the
+    // cover closes behind it and the pixel opening takes over for the exit.
+    const openFace = 1 - ease(progress, .877, watchExitStart);
+    const exit = ease(progress, .893, .901) * (1 - ease(progress, .913, .929));
+    opening.value = Math.max(1.86 * openFace, exit);
     const life = ease(progress, watchExitStart, .897) * (1 - ease(progress, .923, watchExitEnd));
     fragments.visible = life > .001;
     if (!fragments.visible) return;

@@ -28,7 +28,7 @@ export const chapters = [
   { start: coastEnd, stop: .20, art: 'case', title: 'Кейс открывается', body: 'Smart Dial, шарнир и два вкладыша, выходящие из диагональных гнёзд.' },
   { start: .27, stop: .345, art: 'drivers', title: 'Разбор вкладыша', body: 'Условная схема двухдрайверного вкладыша.' },
   { start: phoneReveal, stop: .515, art: 'phone', title: 'Nothing Phone (3)', body: 'AMOLED 6,67″, три задние камеры по 50 Мп и Glyph Matrix.' },
-  { start: .78, stop: .87, art: 'board', title: 'Камера внутри часов', body: 'Контроллер, чипы и память Watch Pro. Условная визуализация.' },
+  { start: .815, stop: .843, art: 'board', title: 'Камера внутри часов', body: 'Контроллер, чипы и память Watch Pro. Условная визуализация.' },
   { start: watchReveal, stop: .955, art: 'watch', title: 'Циферблат и финал', body: 'Часы Watch Pro с AMOLED 1,96″. Активность и пульс показаны на демонстрационных данных.' },
 ] as const;
 
@@ -48,10 +48,11 @@ export const beats = [
   { start: .709, title: 'Перископическая', body: '50 Мп', anchor: 'camera-tele' },
   { start: .717, title: 'Glyph Matrix', body: '489 светодиодов.', anchor: 'glyph' },
   { start: .76, title: '', body: '' },
-  { start: .81, title: 'Внутри Watch Pro', body: 'Условная визуализация.' },
+  { start: .824, title: 'Внутри Watch Pro', body: 'Условная визуализация.' },
   { start: .856, title: 'Контроллер', body: 'Условная визуализация.' },
-  { start: .887, title: 'Чипы и память', body: 'Условная визуализация.' },
-  { start: watchReveal, title: 'AMOLED 1,96″', body: '410 × 502 пикселей.' },
+  { start: .877, title: 'Чипы и память', body: 'Условная визуализация.' },
+  { start: .897, title: '', body: '' },
+  { start: .922, title: 'AMOLED 1,96″', body: '410 × 502 пикселей.' },
   { start: .941, title: 'Watch Pro', body: 'Алюминиевая рамка и оранжевый ремешок.' },
   { start: .957, title: 'Активность', body: 'Демонстрационные данные.' },
   { start: .972, title: 'Пульс', body: 'Демонстрационные данные.' },
